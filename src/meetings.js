@@ -1,0 +1,55 @@
+/** Calendar events are the source of truth for meeting schedules. */
+export function meetingsFor(state, conversationId, actor) {
+  const chat = state.conversations.find(item => item.id === conversationId);
+  if (!chat || !chat.members.includes(actor)) {
+    return [];
+  }
+  const sharedIds = new Set(
+    state.messages
+      .filter(item => item.conversation === chat.id)
+      .map(item => item.eventId),
+  );
+  const meetings = new Map();
+  for (const event of state.events) {
+    if (
+      !event.meetingId ||
+      !(
+        event.scope === chat.id ||
+        event.meetingConversation === chat.id ||
+        sharedIds.has(event.id)
+      )
+    ) {
+      continue;
+    }
+    // A calendar copy is independent; the original meeting keeps its schedule.
+    const original =
+      state.events.find(
+        item => item.meetingId === event.meetingId && !item.sourceEventId,
+      ) || event;
+    meetings.set(event.meetingId, original);
+  }
+  return [...meetings.values()].sort((a, b) =>
+    (a.date + a.time).localeCompare(b.date + b.time),
+  );
+}
+
+export function meetingTime(event) {
+  return new Date(`${event.date}T${event.time}`).toLocaleString('en-US', {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+export function meetingUrl(organizationId, event, name) {
+  const params = new URLSearchParams({
+    room: `${organizationId}:${event.meetingId}`,
+    title: event.title,
+    name,
+    member: '1',
+  });
+  return `/call.html?${params}`;
+}

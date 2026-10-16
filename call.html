@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Meeting · Commonroom</title>
+  <script src="/src/theme.js"></script>
+  <link rel="stylesheet" href="/src/style.css">
+  <link rel="stylesheet" href="/src/call.css">
+</head>
+<body class="call-page">
+  <main class="call-shell">
+    <header><span class="eyebrow">COMMONROOM · VIRTUAL MEETING</span><h1 id="call-title">Meeting</h1>
+      <p id="call-status" role="status">Preview your camera and microphone before joining.</p></header>
+    <section id="call-lobby" class="call-lobby">
+      <label>Your display name<input id="call-name" maxlength="80" required></label>
+      <label class="check"><input id="use-camera" type="checkbox" checked>Camera</label>
+      <label class="check"><input id="use-mic" type="checkbox" checked>Microphone</label>
+      <button id="preview-call" class="secondary">Preview devices</button>
+      <button id="stop-preview" class="secondary" hidden>Stop preview</button>
+      <button id="join-call" class="primary">Join meeting</button>
+      <p class="muted">Local prototype: open the same meeting in another browser tab on this computer to try a call. Use headphones to prevent feedback. Up to 8 participants. Meetings end automatically after 10 minutes without participants.</p>
+    </section>
+    <section id="call-grid" class="call-grid" aria-label="Participants">
+      <article class="call-tile" id="local-tile"><video id="local-video" autoplay muted playsinline></video><span id="local-label">You · camera off</span></article>
+    </section>
+    <footer id="call-controls" hidden>
+      <button class="secondary" id="toggle-mic">Mute microphone</button>
+      <button class="secondary" id="toggle-camera">Turn camera off</button>
+      <button class="secondary" id="copy-call">Copy call link</button>
+      <button class="secondary" id="end-meeting" hidden>End meeting for everyone</button>
+      <button class="primary" id="leave-call">Leave call</button>
+    </footer>
+    <p id="call-error" role="alert"></p>
+  </main>
+  <script type="module" src="/src/call.js"></script>
+</body>
+</html>

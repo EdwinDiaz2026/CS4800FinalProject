@@ -1,0 +1,1894 @@
+import {
+  loadProfile,
+  saveProfile,
+  profileColors,
+  readProfilePhoto,
+} from './profile.js';
+import {updateMeetingAccess} from './meeting-access.js';
+import {registerMeeting, registrationData} from './meeting-session.js';
+import {meetingsFor, meetingTime, meetingUrl} from './meetings.js';
+import {renderPdfPreview, clearPdfPreviews} from './pdf-preview.js';
+import {
+  fileKind,
+  filesFor,
+  validateFiles,
+  storeFiles,
+  readFile,
+  discardFiles,
+  canDeleteFile,
+  removeFileReference,
+  cleanupDeletedFiles,
+} from './files.js';
+import {eventColors, defaultEventColor, eventColor} from './event-colors.js';
+import {
+  eventsFor,
+  shareEvent,
+  calendarAddStatus,
+  addSharedEvent,
+  canDeleteEvent,
+  deleteCalendarEvent,
+} from './store.js';
+import {
+  loadOrganizations,
+  saveOrganizations,
+  selectOrganization,
+} from './organizations.js';
+
+let profile = loadProfile(localStorage);
+const organizations = loadOrganizations(localStorage);
+let organization = selectOrganization(organizations, organizations.activeId);
+let state = organization.state;
+let people = organization.people;
+const organizationViews = new Map();
+const drafts = new Map();
+const meetingRegistrations = new Map();
+let meetingStatusTimer;
+let selected = state.conversations[0]?.id;
+let page = 'connections';
+let tab = 'chat';
+let search = '';
+let month = new Date();
+month.setDate(1);
+const query = value => document.querySelector(value);
+const escapeHtml = value =>
+  String(value ?? '').replace(
+    /[&<>"']/g,
+    character =>
+      ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      })[character],
+  );
+
+function renderColorOptions() {
+  return eventColors
+    .map(color =>
+      [
+        `<label class="color-option" title="${color.name}`,
+        `"><input type="radio" name="color" value="${color.id}`,
+        `" aria-label="${color.name}" aria-describedby="color-help" `,
+        `${color.id === defaultEventColor ? 'checked' : ''}`,
+        `><span class="color-swatch" style="--event-color:${color.hex}`,
+        '"><span>✓</span></span></label>',
+      ].join(''),
+    )
+    .join('');
+}
+
+function renderOrganizationOptions() {
+  return organizations.organizations
+    .map(workspace =>
+      [
+        '<button class="organization-option ',
+        `${workspace.id === organization.id ? 'current-organization' : ''}`,
+        `" data-organization="${workspace.id}" aria-pressed="`,
+        `${workspace.id === organization.id}`,
+        `"><span class="workspace-icon">${escapeHtml(workspace.name[0])}`,
+        `</span><span><strong>${escapeHtml(workspace.name)}`,
+        `</strong><small>${escapeHtml(workspace.description)}`,
+        '</small><small>',
+        `${workspace.state.conversations.filter(conversation => conversation.type === 'group').length}`,
+        ' groups · ',
+        `${workspace.state.conversations.filter(conversation => conversation.type === 'dm').length}`,
+        ' direct messages</small></span><span class="organization-check">',
+        `${workspace.id === organization.id ? '✓' : '→'}</span></button>`,
+      ].join(''),
+    )
+    .join('');
+}
+
+function renderFileDeleteButton(file) {
+  return canDeleteFile(state, selected, file.id, people[0])
+    ? `<button class="text-button delete-file" data-delete-file="${file.id}" aria-label="Delete ${escapeHtml(file.name)}">Delete</button>`
+    : '';
+}
+
+function renderFileLibrary(files) {
+  return files
+    .map(file =>
+      [
+        '<article class="library-item" data-file-match="',
+        `${escapeHtml((file.name + ' ' + displayName(file.author)).toLowerCase())}`,
+        `"><p class="file-sender">${escapeHtml(displayName(file.author))}`,
+        `${file.createdAt ? ' · ' + escapeHtml(new Date(file.createdAt).toLocaleDateString()) : ''}`,
+        `</p>${fileCard(file)}</article>`,
+      ].join(''),
+    )
+    .join('');
+}
+
+function renderSharedEventActions(status, message) {
+  return status.allowed
+    ? `<button class="secondary" data-add-shared="${message.id}">+ Add to ${status.label}</button><span>A separate copy; future edits won’t sync.</span>`
+    : `<span>${status.alreadyAdded ? '✓ ' : ''}${escapeHtml(status.reason)}</span>`;
+}
+
+function renderGroupLinks() {
+  return state.conversations
+    .filter(candidateConversation => candidateConversation.type === 'group')
+    .map(candidateConversation =>
+      [
+        '<button class="conversation ',
+        `${selected === candidateConversation.id && page === 'messages' ? 'selected' : ''}`,
+        `" data-conversation="${candidateConversation.id}`,
+        `"><span class="group-list-icon">${groupIcon()}</span>`,
+        `${escapeHtml(candidateConversation.name)}</button>`,
+      ].join(''),
+    )
+    .join('');
+}
+
+function renderDirectMessageLinks() {
+  return state.conversations
+    .filter(candidateConversation => candidateConversation.type === 'dm')
+    .map(candidateConversation =>
+      [
+        '<button class="conversation ',
+        `${selected === candidateConversation.id && page === 'messages' ? 'selected' : ''}`,
+        `" data-conversation="${candidateConversation.id}">`,
+        `${avatar(candidateConversation.name, true)}`,
+        `${escapeHtml(candidateConversation.name)}</button>`,
+      ].join(''),
+    )
+    .join('');
+}
+
+function renderThemeOptions() {
+  return ['system', 'light', 'dark']
+    .map(
+      mode =>
+        `<option value="${mode}" ${window.commonroomTheme.preference === mode ? 'selected' : ''}>${mode[0].toUpperCase() + mode.slice(1)}</option>`,
+    )
+    .join('');
+}
+
+function renderGroupCalendarTab(conversation) {
+  return conversation.type === 'group'
+    ? `<button data-tab="calendar" class="${tab === 'calendar' ? 'chosen' : ''}">▦ &nbsp; Group calendar <span>${eventsFor(state, conversation.id).length}</span></button>`
+    : '';
+}
+
+function renderConversationContent(conversation) {
+  if (tab === 'meetings') {
+    return meetingsPage(conversation);
+  }
+  return tab === 'files'
+    ? filesPage(conversation)
+    : tab === 'calendar' && conversation.type === 'group'
+      ? [
+        '<div class="calendar-toolbar"><div><h2>A plan everyone can ',
+        'follow</h2><p>Shared milestones. Clear ',
+        'responsibilities.</p></div><button class="primary" ',
+        'id="add-event">+ Create event</button></div>',
+          `${calendar(conversation.id)}`,
+      ].join('')
+      : chat(conversation);
+}
+
+function meetingsPage(conversation) {
+  const meetings = meetingsFor(state, conversation.id, people[0]);
+  return `<section class="meetings-page"><div class="calendar-toolbar">
+    <div><h2>Meetings</h2><p>Call together. Plan from your calendar.</p></div>
+    <button class="primary" id="schedule-meeting">+ Schedule meeting</button>
+    </div><p class="muted">Times match calendar events and use this device’s local time. Join opens a built-in call in a new tab.</p>
+    <div class="meeting-list">${
+      meetings.length
+        ? meetings
+            .map(event => {
+              const past = new Date(`${event.date}T${event.time}`) < new Date();
+              return `<article class="meeting-card" data-meeting-surface style="${eventColorStyle(event)}">
+        <span class="eyebrow">${past ? 'Scheduled time passed' : 'Scheduled'}</span>
+        <p class="muted" role="status" data-meeting-state="${escapeHtml(event.meetingId)}">Checking meeting status…</p>
+        <h3>${escapeHtml(event.title)}</h3>
+        <p><strong>${escapeHtml(meetingTime(event))}</strong></p>
+        <p class="muted">Responsible: ${escapeHtml(displayName(event.owner))}</p>
+        <p class="event-notes">${escapeHtml(event.notes)}</p>
+        <div class="meeting-actions"><a hidden class="primary" data-meeting-join="${escapeHtml(event.meetingId)}" target="_blank" rel="noopener" data-join-url="${escapeHtml(meetingUrl(organization.id, event, profile.displayName))}">Join call</a>
+        <button class="secondary" data-detail="${escapeHtml(event.id)}">Calendar event</button></div>
+      </article>`;
+            })
+            .join('')
+        : '<p class="empty">No meetings yet. Schedule one here, or mark a calendar event as a virtual meeting and share it with this conversation.</p>'
+    }</div></section>`;
+}
+
+function meetingFields(scope, scheduleMeeting) {
+  return `<label class="check share-permission"><input type="checkbox" name="isMeeting" ${scheduleMeeting ? 'checked' : ''}>Virtual meeting with built-in calling</label>
+    ${scope === 'personal' ? `<label>Meeting conversation<select name="meetingConversation"><option value="">Choose later by sharing the event</option>${state.conversations.map(chat => `<option value="${escapeHtml(chat.id)}" ${scheduleMeeting && chat.id === selected ? 'selected' : ''}>${escapeHtml(chat.name)}</option>`).join('')}</select></label>` : ''}
+    <p class="muted">Virtual meetings appear in the chosen conversation’s Meetings tab at this event’s date and time.</p>`;
+}
+
+function renderMainContent(conversation) {
+  return page === 'connections'
+    ? connections()
+    : page === 'calendar'
+      ? [
+        '<div class="page-heading"><div><span class="eyebrow">A LITTLE ',
+        'SPACE TO PLAN</span><h1>My calendar</h1><p>Your commitments in ',
+          `${escapeHtml(organization.name)}`,
+          '. Share them when you’re ready.</p></div><button class="primary" ',
+          'id="add-event">+ Create event</button></div>',
+          `${calendar('personal')}`,
+      ].join('')
+      : [
+        '<section class="chat-heading"><div class="group-icon">',
+          `${conversation.type === 'group' ? groupIcon() : initials(conversation.name)}`,
+          `</div><div><h1>${escapeHtml(conversation.name)}</h1><p>`,
+          `${escapeHtml(conversation.description || 'A little space for a focused conversation.')}`,
+          '</p></div><button class="members" id="members" title="View ',
+          'members">',
+          `${conversation.members
+            .slice(0, 3)
+            .map(name => avatar(name, true))
+            .join('')}`,
+          `<span>${conversation.members.length}`,
+          ' members</span></button></section><div class="tabs"><button ',
+          `data-tab="chat" class="${tab === 'chat' ? 'chosen' : ''}`,
+          '">▤ &nbsp; Conversation</button>',
+          `${renderGroupCalendarTab(conversation)}`,
+          '<button data-tab="files" class="',
+          `${tab === 'files' ? 'chosen' : ''}">Files <span>`,
+          `${filesFor(state, conversation.id).length}`,
+          '</span></button>',
+          `<button data-tab="meetings" class="${tab === 'meetings' ? 'chosen' : ''}">Meetings <span>${meetingsFor(state, conversation.id, people[0]).length}</span></button>`,
+          '<span class="private-label">',
+          `${conversation.type === 'group' ? 'Shared with this group' : 'Direct conversation'}`,
+          `</span></div>${renderConversationContent(conversation)}`,
+      ].join('');
+}
+
+function renderConnectionList() {
+  return people
+    .slice(1)
+    .map(name => {
+      const groups = state.conversations.filter(
+        conversation =>
+          conversation.type === 'group' && conversation.members.includes(name),
+      );
+      return [
+        '<article class="connection-row" role="listitem" data-person="',
+        `${escapeHtml(name.toLowerCase())}">${avatar(name)}`,
+        `<div class="connection-info"><h2>${escapeHtml(name)}</h2><p>`,
+        `${groups.length} shared `,
+        `${groups.length === 1 ? 'group' : 'groups'}`,
+        '</p><div class="connection-groups">',
+        `${groups.map(group => `<button data-conversation="${group.id}" title="Open ${escapeHtml(group.name)}">${groupIcon()} ${escapeHtml(group.name)}</button>`).join('')}`,
+        '</div></div><button class="primary" data-contact="',
+        `${escapeHtml(name)}" aria-label="Message ${escapeHtml(name)}`,
+        '">Message ↗</button></article>',
+      ].join('');
+    })
+    .join('');
+}
+
+function renderMessageList(messages) {
+  return messages.length
+    ? messages
+      .map(message =>
+        [
+            `<article class="message">${avatar(message.author)}`,
+            '<div class="message-body"><div class="message-meta"><strong>',
+            `${escapeHtml(displayName(message.author))}</strong>`,
+            `${message.author === people[0] ? '<span class="you">you</span>' : ''}`,
+            `<time>${message.time}</time></div><p>${escapeHtml(message.text)}`,
+            `</p>${message.eventId ? sharedEventCard(message) : ''}`,
+            `${(message.attachments || []).map(fileCard).join('')}`,
+            `${message.deletedFileCount ? '<p class="deleted-file-note">Shared file deleted</p>' : ''}`,
+            '</div></article>',
+        ].join(''),
+      )
+      .join('')
+    : `<div class="empty">${search ? 'No matching messages.' : 'Start the conversation with your first message.'}</div>`;
+}
+
+function renderUpcomingEvents(conversation) {
+  return (
+    eventsFor(
+      state,
+      conversation.type === 'group' ? conversation.id : 'personal',
+    )
+      .filter(event => event.date >= localDate(new Date()))
+      .slice(0, 4)
+      .map(event => eventCard(event, true))
+      .join('') || '<p class="empty">Room for your next big thing.</p>'
+  );
+}
+
+function renderDayEvents(list, key) {
+  return list
+    .filter(event => event.date === key)
+    .map(event =>
+      [
+        `<button class="calendar-event" style="${eventColorStyle(event)}`,
+        `" title="${escapeHtml(event.title)} · `,
+        `${eventColor(event.color).name}" data-detail="${event.id}"><b>`,
+        `${event.time}</b> ${escapeHtml(event.title)}<small>`,
+        `${escapeHtml(displayName(event.owner))}</small></button>`,
+      ].join(''),
+    )
+    .join('');
+}
+
+function renderGroupFields(type) {
+  return type === 'group'
+    ? [
+      '<label>Group name<input name="name" required maxlength="60" ',
+      'placeholder="e.g. Marketing ',
+      'team"></label><label>Description<input name="description" ',
+      'maxlength="160" placeholder="What brings your group ',
+      'together?"></label>',
+    ].join('')
+    : '';
+}
+
+function renderMemberOptions(type) {
+  return people
+    .slice(1)
+    .map((p, index) =>
+      [
+        '<label class="check"><input type="',
+        `${type === 'group' ? 'checkbox' : 'radio'}" name="member" value="`,
+        `${escapeHtml(p)}" ${type === 'dm' ? 'required' : ''} `,
+        `${index === 0 ? 'checked' : ''}>${escapeHtml(p)}</label>`,
+      ].join(''),
+    )
+    .join('');
+}
+
+function renderMobileConversationLinks() {
+  return state.conversations
+    .map(
+      conversation =>
+        `<button class="conversation" data-mobile-id="${conversation.id}">${conversation.type === 'group' ? groupIcon() : '↗'} ${escapeHtml(conversation.name)}</button>`,
+    )
+    .join('');
+}
+
+function groupIcon() {
+  return [
+    '<svg class="people-icon" viewBox="0 0 32 28" fill="none" ',
+    'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" ',
+    'stroke-linejoin="round" aria-hidden="true" ',
+    'focusable="false"><circle cx="16" cy="7" r="4.5"/><circle cx="6" ',
+    'cy="8" r="3.5"/><circle cx="26" cy="8" r="3.5"/><path d="M8.5 ',
+    '13.2A6.5 6.5 0 0 0 1 19v3a18 18 0 0 0 4.5 1.5M23.5 13.2A6.5 6.5 ',
+    '0 0 1 31 19v3a18 18 0 0 1-4.5 1.5M8 25v-4a8 8 0 0 1 16 0v4a23 23 ',
+    '0 0 1-16 0Z"/></svg>',
+  ].join('');
+}
+
+const initials = value =>
+  value
+    .split(' ')
+    .map(word => word[0])
+    .slice(0, 2)
+    .join('');
+const displayName = name => (name === people[0] ? profile.displayName : name);
+
+function profileAvatar(value, small = false) {
+  const colorClass =
+    value.color === 'default' ? 'color0' : `profile-${value.color}`;
+  return `<span class="avatar ${small ? 'small' : ''} ${colorClass}">${
+    value.photo
+      ? `<img src="${escapeHtml(value.photo)}" alt="">`
+      : escapeHtml(initials(value.displayName))
+  }</span>`;
+}
+
+function avatar(name, small = false) {
+  if (name === people[0]) {
+    return profileAvatar(profile, small);
+  }
+  return `<span class="avatar ${small ? 'small' : ''} color${people.indexOf(name) % 4}">${escapeHtml(initials(name))}</span>`;
+}
+
+const currentConversation = () =>
+  state.conversations.find(conversation => conversation.id === selected);
+const dateLabel = date =>
+  new Date(date + 'T12:00:00').toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+  });
+
+function persist() {
+  try {
+    saveOrganizations(localStorage, organizations);
+  } catch {
+    toast(
+      'Browser storage is full or unavailable. Changes last only this session.',
+    );
+  }
+}
+
+function toast(value) {
+  query('#toast').textContent = value;
+  query('#toast').classList.add('show');
+  setTimeout(() => query('#toast').classList.remove('show'), 3500);
+}
+
+function eventColorStyle(event) {
+  return `--event-color:${eventColor(event.color).hex}`;
+}
+
+function colorPicker() {
+  return [
+    '<fieldset class="event-color-picker"><legend>Event color <span ',
+    `id="color-name">${eventColor(defaultEventColor).name}`,
+    '</span></legend><p class="muted" id="color-help">Use the same ',
+    'color for a person, project, or kind of event.</p><div ',
+    `class="color-grid">${renderColorOptions()}</div></fieldset>`,
+  ].join('');
+}
+
+function organizationPicker() {
+  dialog(
+    'Switch organization',
+    [
+      '<p class="muted">Separate spaces for your conversations, ',
+      'connections, and calendars.</p><div class="organization-options">',
+      `${renderOrganizationOptions()}`,
+      '</div><p class="muted">Local demo organizations. Your theme is ',
+      'shared across spaces.</p>',
+    ].join(''),
+  );
+  document.querySelectorAll('[data-organization]').forEach(
+    button =>
+      (button.onclick = () => {
+        if (button.dataset.organization === organization.id) {
+          query('#dialog').close();
+          return;
+        }
+        organizationViews.set(organization.id, {
+          selected,
+          page,
+          tab,
+          search,
+          month,
+        });
+        organization = selectOrganization(
+          organizations,
+          button.dataset.organization,
+        );
+        state = organization.state;
+        people = organization.people;
+        const view = organizationViews.get(organization.id);
+        selected = view?.selected || state.conversations[0]?.id;
+        page = view?.page || 'connections';
+        tab = view?.tab || 'chat';
+        search = view?.search || '';
+        month = view?.month || new Date();
+        month.setDate(1);
+        persist();
+        query('#dialog').close();
+        render();
+        toast(`Switched to ${organization.name}`);
+      }),
+  );
+}
+
+const previewURLs = new Set();
+
+function clearFilePreviews() {
+  clearPdfPreviews();
+  for (const url of previewURLs) {
+    URL.revokeObjectURL(url);
+  }
+  previewURLs.clear();
+}
+
+function fileSize(size) {
+  return size < 1024
+    ? `${size} B`
+    : size < 1024 * 1024
+      ? `${(size / 1024).toFixed(1)} KB`
+      : `${(size / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function fileCard(file) {
+  return [
+    '<section class="file-card"><div class="file-heading"><span ',
+    `class="file-type">${escapeHtml(file.kind || 'file')}`,
+    `</span><div><strong>${escapeHtml(file.name)}</strong><small>`,
+    `${fileSize(file.size)}`,
+    '</small></div></div><div class="file-preview" data-file-preview="',
+    `${file.id}"><p class="muted">Loading preview…</p></div><div `,
+    'class="file-actions"><button class="text-button" ',
+    `data-expand-file="${file.id}" aria-label="Expand `,
+    `${escapeHtml(file.name)}`,
+    '">⛶ Expand</button><button class="text-button" ',
+    `data-download-file="${file.id}">Download</button>`,
+    `${renderFileDeleteButton(file)}</div></section>`,
+  ].join('');
+}
+
+function filesPage(conversation) {
+  const files = filesFor(state, conversation.id);
+  return [
+    '<section class="files-page"><div ',
+    'class="calendar-toolbar"><div><h2>Shared files</h2><p>Everything ',
+    `shared in ${escapeHtml(conversation.name)}`,
+    ', together.</p></div><button class="primary" id="upload-files">+ ',
+    'Share files</button></div><div class="files-content"><label ',
+    'class="connections-search">Search files<input type="search" ',
+    'id="file-search" placeholder="Search by filename or ',
+    'sender"></label><div class="file-library">',
+    `${renderFileLibrary(files)}`,
+    '</div><p class="empty" id="files-empty" ',
+    `${files.length ? 'hidden' : ''}>`,
+    `${files.length ? 'No files match your search.' : 'No files yet. Share the first file with this conversation.'}`,
+    '</p><p class="muted">Saved in this browser · up to 50 MB per ',
+    'file. Office documents and other unsupported formats can be ',
+    'downloaded.</p></div></section>',
+  ].join('');
+}
+
+async function hydrateFilePreviews() {
+  const orgId = organization.id;
+  const conversation = selected;
+  const targetState = state;
+  const files = filesFor(targetState, conversation);
+  for (const node of document.querySelectorAll('[data-file-preview]')) {
+    const fileMetadata = files.find(
+      file => file.id === node.dataset.filePreview,
+    );
+    if (!fileMetadata) {
+      continue;
+    }
+    try {
+      const blob = await readFile(orgId, conversation, fileMetadata.id);
+      if (!node.isConnected) {
+        continue;
+      }
+      if (!blob) {
+        node.textContent =
+          'File unavailable in this browser. Ask the sender to share it again.';
+        continue;
+      }
+      const kind = fileKind(fileMetadata);
+      node.replaceChildren();
+      if (kind === 'text') {
+        const text = await blob.slice(0, 100000).text();
+        if (!node.isConnected) {
+          continue;
+        }
+        const pre = document.createElement('pre');
+        pre.textContent = text;
+        node.append(pre);
+        if (blob.size > 100000) {
+          const note = document.createElement('p');
+          note.className = 'muted';
+          note.textContent =
+            'Preview limited to 100 KB. Download for the full file.';
+          node.append(note);
+        }
+      } else if (kind === 'pdf') {
+        void renderPdfPreview(node, blob, fileMetadata.name);
+      } else if (['image', 'audio', 'video'].includes(kind)) {
+        const extension = fileMetadata.name.split('.').pop().toLowerCase();
+        const mime = {
+          jpg: 'image/jpeg',
+          jpeg: 'image/jpeg',
+          png: 'image/png',
+          gif: 'image/gif',
+          webp: 'image/webp',
+          avif: 'image/avif',
+          bmp: 'image/bmp',
+          pdf: 'application/pdf',
+          mp3: 'audio/mpeg',
+          wav: 'audio/wav',
+          ogg: 'audio/ogg',
+          m4a: 'audio/mp4',
+          flac: 'audio/flac',
+          mp4: 'video/mp4',
+          webm: 'video/webm',
+          mov: 'video/quicktime',
+        }[extension];
+        const url = URL.createObjectURL(
+          new Blob([blob], {
+            type: mime,
+          }),
+        );
+        previewURLs.add(url);
+        const element = document.createElement(kind === 'image' ? 'img' : kind);
+        if (kind === 'image') {
+          element.alt = fileMetadata.name;
+          element.loading = 'lazy';
+        }
+        if (kind === 'audio' || kind === 'video') {
+          element.controls = true;
+          element.preload = 'metadata';
+        }
+        element.src = url;
+        element.onerror = () => {
+          node.textContent =
+            'This browser cannot preview this file. Use Download to open it.';
+        };
+        node.append(element);
+      } else {
+        node.textContent =
+          'Preview isn’t available for this format. Download to open it in a compatible app.';
+      }
+    } catch {
+      if (node.isConnected) {
+        node.textContent = 'Unable to load this file from browser storage.';
+      }
+    }
+  }
+}
+
+let activeFileViewer;
+
+function expandFile(button) {
+  const card = button.closest('.file-card');
+  const preview = card?.querySelector('.file-preview');
+  const fileMetadata = filesFor(state, selected).find(
+    file => file.id === button.dataset.expandFile,
+  );
+  if (!preview || !fileMetadata) {
+    return;
+  }
+  activeFileViewer?.close();
+  const placeholder = document.createElement('div');
+  placeholder.className = 'file-viewer-placeholder';
+  placeholder.textContent = 'Open in expanded view';
+  preview.replaceWith(placeholder);
+  const viewer = document.createElement('dialog');
+  viewer.className = 'file-viewer';
+  viewer.setAttribute('aria-label', `File viewer: ${fileMetadata.name}`);
+  viewer.innerHTML = [
+    '<div class="file-viewer-shell"><header ',
+    'class="file-viewer-header"><div><strong>',
+    `${escapeHtml(fileMetadata.name)}</strong><small>`,
+    `${fileSize(fileMetadata.size)}`,
+    '</small></div><button type="button" class="secondary" ',
+    'data-viewer-fullscreen>⛶ Fullscreen</button><button ',
+    'type="button" class="secondary" ',
+    'data-viewer-download>Download</button>',
+    `${canDeleteFile(state, selected, fileMetadata.id, people[0]) ? '<button type="button" class="secondary delete-file" data-viewer-delete>Delete</button>' : ''}`,
+    '<button type="button" class="icon-button" data-viewer-close ',
+    'aria-label="Close file viewer">×</button></header><p ',
+    'class="viewer-status" role="status"></p><div ',
+    'class="file-viewer-body"></div></div>',
+  ].join('');
+  document.body.append(viewer);
+  viewer.querySelector('.file-viewer-body').append(preview);
+  const shell = viewer.querySelector('.file-viewer-shell');
+  const fullscreen = viewer.querySelector('[data-viewer-fullscreen]');
+  const updateFullscreen = () => {
+    fullscreen.textContent =
+      document.fullscreenElement === shell ? 'Exit fullscreen' : '⛶ Fullscreen';
+    fullscreen.setAttribute(
+      'aria-pressed',
+      String(document.fullscreenElement === shell),
+    );
+  };
+  fullscreen.hidden = !document.fullscreenEnabled || !shell.requestFullscreen;
+  fullscreen.onclick = async () => {
+    try {
+      if (document.fullscreenElement === shell) {
+        await document.exitFullscreen();
+      } else {
+        await shell.requestFullscreen();
+      }
+    } catch {
+      viewer.querySelector('.viewer-status').textContent =
+        'Fullscreen is unavailable in this browser. You can still use the expanded viewer.';
+    }
+  };
+  document.addEventListener('fullscreenchange', updateFullscreen);
+  let closed = false;
+  const close = () => {
+    if (closed) {
+      return;
+    }
+    closed = true;
+    if (document.fullscreenElement === shell) {
+      document.exitFullscreen().catch(() => {});
+    }
+    document.removeEventListener('fullscreenchange', updateFullscreen);
+    if (placeholder.isConnected) {
+      placeholder.replaceWith(preview);
+    }
+    viewer.close();
+    viewer.remove();
+    if (activeFileViewer?.element === viewer) {
+      activeFileViewer = null;
+    }
+    if (button.isConnected) {
+      button.focus();
+    }
+  };
+  activeFileViewer = {
+    element: viewer,
+    close,
+  };
+  viewer.querySelector('[data-viewer-close]').onclick = close;
+  if (viewer.querySelector('[data-viewer-delete]')) {
+    viewer.querySelector('[data-viewer-delete]').onclick = async () => {
+      if (document.fullscreenElement === shell) {
+        await document.exitFullscreen().catch(() => {});
+      }
+      close();
+      deleteFileDialog(fileMetadata.id);
+    };
+  }
+  viewer.querySelector('[data-viewer-download]').onclick = () =>
+    downloadFile(fileMetadata.id);
+  viewer.addEventListener('cancel', event => {
+    event.preventDefault();
+    close();
+  });
+  viewer.addEventListener('close', close);
+  viewer.showModal();
+  viewer.querySelector('[data-viewer-close]').focus();
+}
+
+async function downloadFile(id) {
+  const fileMetadata = filesFor(state, selected).find(file => file.id === id);
+  if (!fileMetadata) {
+    return;
+  }
+  try {
+    const blob = await readFile(organization.id, selected, id);
+    if (!blob) {
+      throw new Error();
+    }
+    const url = URL.createObjectURL(
+      new Blob([blob], {
+        type: 'application/octet-stream',
+      }),
+    );
+    const downloadLink = document.createElement('a');
+    downloadLink.href = url;
+    downloadLink.download = fileMetadata.name;
+    document.body.append(downloadLink);
+    downloadLink.click();
+    downloadLink.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch {
+    toast(
+      'File unavailable in this browser. Ask the sender to share it again.',
+    );
+  }
+}
+
+function deleteFileDialog(id) {
+  const targetState = state;
+  const orgId = organization.id;
+  const conversation = selected;
+  const actor = people[0];
+  const fileMetadata = filesFor(targetState, conversation).find(
+    file => file.id === id,
+  );
+  if (!fileMetadata || !canDeleteFile(targetState, conversation, id, actor)) {
+    return toast('You cannot delete this file.');
+  }
+  dialog(
+    'Delete shared file?',
+    [
+      '<p class="event-notes">Delete <strong>',
+      `${escapeHtml(fileMetadata.name)}`,
+      '</strong> from this conversation and its Files tab? This cannot ',
+      'be undone. Other attachments and the message text will ',
+      'stay.</p><p class="muted">Previously downloaded copies are not ',
+      'affected.</p><p id="delete-file-error" class="file-error" ',
+      'role="alert"></p><div class="delete-file-actions"><button ',
+      'class="secondary" id="cancel-file-delete">Cancel</button><button ',
+      'class="primary danger" id="confirm-file-delete">Delete ',
+      'file</button></div>',
+    ].join(''),
+  );
+  query('#cancel-file-delete').onclick = () => query('#dialog').close();
+  query('#confirm-file-delete').onclick = async () => {
+    const confirm = query('#confirm-file-delete');
+    const error = query('#delete-file-error');
+    confirm.disabled = true;
+    const save = () => saveOrganizations(localStorage, organizations);
+    try {
+      removeFileReference(targetState, conversation, id, actor, save);
+    } catch {
+      error.textContent =
+        'Could not delete the file. Nothing was removed. Check browser storage and try again.';
+      confirm.disabled = false;
+      return;
+    }
+    query('#dialog').close();
+    const scroll = query('#message-list')?.scrollTop;
+    if (state === targetState && selected === conversation) {
+      render();
+      if (query('#message-list')) {
+        query('#message-list').scrollTop = scroll || 0;
+      }
+    }
+    try {
+      await cleanupDeletedFiles(orgId, targetState, save);
+      toast('File deleted');
+    } catch {
+      toast(
+        'File removed from chat. Local storage cleanup will retry when you reload.',
+      );
+    }
+  };
+}
+
+function shareFilesDialog() {
+  const targetState = state;
+  const orgId = organization.id;
+  const conversation = selected;
+  const author = people[0];
+  dialog(
+    'Share files',
+    [
+      '<form id="file-form"><label>Choose files<input id="file-input" ',
+      'type="file" multiple required></label><p class="muted">Up to 10 ',
+      'files, 50 MB each. Share images, PDFs, audio, video, documents, ',
+      'and more.</p><p id="chosen-files" class="muted" ',
+      'aria-live="polite"></p><label>Message (optional)<textarea ',
+      'name="caption" rows="2" maxlength="4000" placeholder="Add some ',
+      'context…"></textarea></label><p class="file-error" ',
+      'id="file-error" role="alert"></p><button class="primary" ',
+      'type="submit">Share files</button></form>',
+    ].join(''),
+  );
+  const form = query('#file-form');
+  query('#file-input').onchange = event => {
+    query('#chosen-files').textContent = Array.from(event.target.files)
+      .map(file => `${file.name} (${fileSize(file.size)})`)
+      .join(', ');
+  };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const files = Array.from(query('#file-input').files);
+    const error = query('#file-error');
+    const button = form.querySelector('[type="submit"]');
+    try {
+      validateFiles(files);
+    } catch (err) {
+      error.textContent = err.message;
+      return;
+    }
+    button.disabled = true;
+    button.textContent = 'Saving files…';
+    error.textContent = '';
+    let attachments;
+    try {
+      attachments = await storeFiles(orgId, conversation, files);
+      const message = {
+        id: crypto.randomUUID(),
+        conversation,
+        author,
+        text: new FormData(form).get('caption').trim(),
+        attachments,
+        createdAt: new Date().toISOString(),
+        time: new Date().toLocaleTimeString('en-US', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        }),
+      };
+      targetState.messages.push(message);
+      try {
+        saveOrganizations(localStorage, organizations);
+      } catch (err) {
+        targetState.messages.splice(targetState.messages.indexOf(message), 1);
+        await discardFiles(orgId, conversation, attachments);
+        throw err;
+      }
+      if (form.isConnected && query('#dialog').open) {
+        query('#dialog').close();
+      }
+      if (organization.id === orgId && selected === conversation) {
+        search = '';
+        render();
+        if (query('#message-list')) {
+          query('#message-list').scrollTop = 999999;
+        }
+      }
+      toast(
+        `${attachments.length} ${attachments.length === 1 ? 'file' : 'files'} shared`,
+      );
+    } catch {
+      error.textContent =
+        'Files could not be saved. Browser storage may be full or unavailable. Try fewer or smaller files.';
+      button.disabled = false;
+      button.textContent = 'Share files';
+    }
+  };
+}
+
+function sharedEventCard(message) {
+  const event = state.events.find(
+    candidateEvent => candidateEvent.id === message.eventId,
+  );
+  if (!event) {
+    return '<p class="muted">This shared event is no longer available.</p>';
+  }
+  const status = calendarAddStatus(state, message.id);
+  return [
+    `<div class="shared-event">${eventCard(event)}`,
+    '<div class="shared-event-actions">',
+    `${renderSharedEventActions(status, message)}</div></div>`,
+  ].join('');
+}
+
+function eventCard(event, compact = false) {
+  return [
+    `<div class="event-card ${compact ? 'compact' : ''}" style="`,
+    `${eventColorStyle(event)}"><div class="event-date"><strong>`,
+    `${new Date(event.date + 'T12:00:00').getDate()}</strong><span>`,
+    `${new Date(event.date + 'T12:00:00').toLocaleDateString('en-US', {
+      month: 'short',
+    })}`,
+    '</span></div><div class="event-detail"><button ',
+    `class="event-title" data-detail="${event.id}">`,
+    `${escapeHtml(event.title)}</button><span>${dateLabel(event.date)}`,
+    ` · ${event.time}</span><span class="owner">`,
+    `${escapeHtml(displayName(event.owner))}`,
+    `</span></div><button class="icon-button" data-share="${event.id}`,
+    '" title="Share event" aria-label="Share ',
+    `${escapeHtml(event.title)}">↗</button></div>`,
+  ].join('');
+}
+
+function render() {
+  activeFileViewer?.close();
+  clearFilePreviews();
+  const conversation = currentConversation();
+  query('#app').innerHTML = [
+    '<aside class="sidebar"><a class="brand" href="/" ',
+    'aria-label="Commonroom home"><span ',
+    'class="logo">c<span>•</span></span>commonroom<span ',
+    'class="brand-dot">.</span></a><button class="workspace ',
+    'workspace-switcher" id="organization-switcher" ',
+    `aria-label="Switch organization: ${escapeHtml(organization.name)}`,
+    '" aria-haspopup="dialog" title="Switch organization"><span ',
+    `class="workspace-icon">${escapeHtml(organization.name[0])}`,
+    '</span><span class="workspace-copy"><strong>',
+    `${escapeHtml(organization.name)}`,
+    '</strong><small>Switch organization</small></span><span ',
+    'class="workspace-chevron" ',
+    'aria-hidden="true">⌄</span></button><div ',
+    'class="nav-label">WORKSPACE</div><button class="nav ',
+    `${page === 'connections' ? 'active' : ''}`,
+    '" data-page="connections" aria-label="Connections" ',
+    'title="Connections"><span>♧</span> Connections <span ',
+    `class="count">${people.length - 1}`,
+    '</span></button><button class="nav ',
+    `${page === 'calendar' ? 'active' : ''}`,
+    '" data-page="calendar"><span>▦</span> My calendar</button><div ',
+    'class="section-label">GROUPS <button data-new="group" ',
+    'aria-label="Create group">+</button></div>',
+    `${renderGroupLinks()}`,
+    '<div class="section-label">DIRECT MESSAGES <button data-new="dm" ',
+    'aria-label="New direct message">+</button></div>',
+    `${renderDirectMessageLinks()}<div class="sidebar-bottom"><div `,
+    'class="local-badge"><span></span> LOCAL PROTOTYPE</div><p>Your ',
+    'space to stay in sync.</p><div class="profile">',
+    `${avatar(people[0])}<div><strong>${escapeHtml(profile.displayName)}</strong><small>`,
+    `${escapeHtml(profile.title || organization.name)}`,
+    '</small></div></div></div></aside><main><header ',
+    'class="topbar"><button class="mobile-menu" id="mobile-menu" ',
+    'aria-label="Open conversations">☰</button><div ',
+    `class="breadcrumb">${escapeHtml(organization.name)}`,
+    ' <span>/</span> ',
+    `${page === 'calendar' ? 'My calendar' : page === 'connections' ? 'Connections' : 'Messages'}`,
+    '</div><span class="demo-note">Demo workspace · saved on this ',
+    'browser</span><label ',
+    'class="theme-control"><span>Theme</span><select ',
+    'id="theme-select" aria-label="Theme" title="System follows your ',
+    `device’s appearance">${renderThemeOptions()}`,
+    `</select></label><button class="profile-edit-button secondary" id="edit-profile" aria-haspopup="dialog">Profile</button></header>${renderMainContent(conversation)}`,
+    '</main>',
+  ].join('');
+  bind();
+}
+
+function connections() {
+  return [
+    '<section class="connections-page"><div ',
+    'class="page-heading"><div><span class="eyebrow">YOUR PEOPLE, IN ',
+    'ONE PLACE</span><h1>Connections</h1><p>Stay connected with the ',
+    'people you study and work with.</p></div><span ',
+    `class="connection-total">${people.length - 1}`,
+    ' connections</span></div><div class="connections-content"><label ',
+    'class="connections-search">Search connections<input ',
+    'id="connection-search" type="search" placeholder="Search by ',
+    'name" autocomplete="off"></label><div class="connection-list" ',
+    `role="list">${renderConnectionList()}`,
+    '</div><p id="connections-empty" class="empty" hidden>No ',
+    'connections match that name.</p><p class="muted ',
+    'connections-note">These are your demo connections. Real ',
+    'connection requests and invitations will be available when ',
+    'accounts are added.</p></div></section>',
+  ].join('');
+}
+
+function openContact(name) {
+  if (!people.slice(1).includes(name)) {
+    return;
+  }
+  let conversation = state.conversations.find(
+    candidateConversation =>
+      candidateConversation.type === 'dm' &&
+      candidateConversation.members.includes(name),
+  );
+  if (!conversation) {
+    conversation = {
+      id: crypto.randomUUID(),
+      type: 'dm',
+      name,
+      members: [people[0], name],
+      description: '',
+    };
+    state.conversations.push(conversation);
+    persist();
+  }
+  selected = conversation.id;
+  page = 'messages';
+  tab = 'chat';
+  search = '';
+  render();
+}
+
+function chat(conversation) {
+  const messages = state.messages.filter(
+    message =>
+      message.conversation === conversation.id &&
+      (!search ||
+        (
+          message.text +
+          ' ' +
+          message.author +
+          ' ' +
+          (message.attachments || []).map(file => file.name).join(' ') +
+          ' ' +
+          (state.events.find(event => event.id === message.eventId)?.title ||
+            '')
+        )
+          .toLowerCase()
+          .includes(search.toLowerCase())),
+  );
+  return [
+    '<div class="chat-layout"><section class="chat-panel"><div ',
+    'class="search-wrap"><span>⌕</span><input id="search" ',
+    'aria-label="Search conversation" placeholder="Search this ',
+    `conversation" value="${escapeHtml(search)}`,
+    '"></div><div class="message-list" id="message-list"><div ',
+    'class="welcome"><span class="welcome-icon">',
+    `${conversation.type === 'group' ? groupIcon() : '↗'}</span><h2>`,
+    `${conversation.type === 'group' ? 'Good work starts with a conversation.' : 'A space for the two of you.'}`,
+    '</h2><p>',
+    `${conversation.type === 'group' ? 'Share an update, ask a question, or get the next thing moving.' : 'Keep your ideas, updates, and shared plans together.'}`,
+    '</p></div><div class="date-divider"><span>Demo conversation & ',
+    `your messages</span></div>${renderMessageList(messages)}`,
+    '</div><form id="composer"><textarea id="message" ',
+    'aria-label="Message" placeholder="Message ',
+    `${escapeHtml(conversation.name)}`,
+    '…" rows="2" required></textarea><div ',
+    'class="composer-footer"><button type="button" id="attach-files" ',
+    'class="subtle">＋ File</button><button type="button" ',
+    'id="share-picker" class="subtle">▦ &nbsp; Share an ',
+    'event</button><span>Shift + Enter for a new line</span><button ',
+    'class="primary send" type="submit">Send ',
+    '<span>↑</span></button></div></form><p class="composer-note">A ',
+    'shared plan is a good place to start.</p></section><aside ',
+    'class="details"><div class="details-heading"><h3>On the ',
+    'horizon</h3><span>▦</span></div><p class="muted">',
+    `${conversation.type === 'group' ? 'Coming up for your group' : 'Coming up on your calendar'}`,
+    `</p>${renderUpcomingEvents(conversation)}`,
+    '<button class="text-button" id="view-calendar">View ',
+    `${conversation.type === 'group' ? 'group' : 'my'}`,
+    ' calendar →</button><div class="tip"><span>✧</span><h3>Less ',
+    'switching.<br>More doing.</h3><p>Share a calendar event right in ',
+    'your conversation. Keep the details close to the ',
+    'discussion.</p><button class="text-button" id="tip-share">Share ',
+    'an event ↗</button></div><div class="details-foot">CONNECTED ',
+    'PEOPLE.<br>COORDINATED PLANS.</div></aside></div>',
+  ].join('');
+}
+
+function localDate(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function calendar(scope) {
+  const list = eventsFor(state, scope);
+  const start = new Date(month);
+  start.setDate(1 - start.getDay());
+  const cells = Array.from(
+    {
+      length: 42,
+    },
+    (_, index) => {
+      const date = new Date(start);
+      date.setDate(date.getDate() + index);
+      const key = localDate(date);
+      return [
+        '<div class="day ',
+        `${date.getMonth() !== month.getMonth() ? 'outside' : ''} `,
+        `${key === localDate(new Date()) ? 'today' : ''}"><span>`,
+        `${date.getDate()}</span>${renderDayEvents(list, key)}</div>`,
+      ].join('');
+    },
+  ).join('');
+  return [
+    '<section class="calendar-section"><div class="month-bar"><h2>',
+    `${month.toLocaleDateString('en-US', {
+      month: 'long',
+      year: 'numeric',
+    })}`,
+    '</h2><div><button class="secondary" ',
+    'id="today">Today</button><button class="icon-button" id="prev" ',
+    'aria-label="Previous month">‹</button><button ',
+    'class="icon-button" id="next" aria-label="Next ',
+    'month">›</button></div></div><div class="calendar-grid">',
+    `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(date => `<div class="weekday">${date}</div>`).join('')}`,
+    `${cells}</div><div class="calendar-legend"><span></span>`,
+    `${scope === 'personal' ? 'Personal events · share only the events you choose' : 'Group events · visible to all group members'}`,
+    '</div></section>',
+  ].join('');
+}
+
+function dialog(title, body) {
+  query('#dialog').innerHTML =
+    `<div class="dialog-title"><h2>${title}</h2><button id="close-dialog" class="icon-button" aria-label="Close dialog">×</button></div>${body}`;
+  query('#close-dialog').onclick = () => query('#dialog').close();
+  query('#dialog').showModal();
+}
+
+function sharePicker(eventId) {
+  if (!state.events.length) {
+    return toast('Create an event first.');
+  }
+  dialog(
+    'Share a calendar event',
+    [
+      '<p class="muted">Share the event title, time, owner, and notes ',
+      'with a conversation.</p><form ',
+      'id="share-form"><label>Event<select name="event">',
+      `${state.events.map(event => `<option value="${event.id}" ${event.id === eventId ? 'selected' : ''}>${escapeHtml(event.title)} · ${dateLabel(event.date)}</option>`).join('')}`,
+      '</select></label><label>Share with<select name="conversation">',
+      `${state.conversations.map(conversation => `<option value="${conversation.id}" ${conversation.id === selected ? 'selected' : ''}>${escapeHtml(conversation.name)}</option>`).join('')}`,
+      '</select></label><label class="check share-permission"><input ',
+      'type="checkbox" name="allowCalendarAdd">Allow adding to another ',
+      'calendar</label><p class="muted">If enabled, group moderators ',
+      'can add a copy to the group calendar, or a direct-message ',
+      'recipient can add it to their personal calendar. Copies include ',
+      'the event’s notes and color; later edits won’t sync.</p><button ',
+      'class="primary" type="submit">Share event ↗</button></form>',
+    ].join(''),
+  );
+  query('#share-form').onsubmit = event => {
+    event.preventDefault();
+    const formData = new FormData(event.target);
+    shareEvent(state, formData.get('event'), formData.get('conversation'), {
+      allowCalendarAdd: formData.has('allowCalendarAdd'),
+    });
+    selected = formData.get('conversation');
+    page = 'messages';
+    tab = 'chat';
+    search = '';
+    persist();
+    query('#dialog').close();
+    render();
+    toast('Event shared with the conversation');
+    query('#message-list').scrollTop = 999999;
+  };
+}
+
+function addEvent(scheduleMeeting = false) {
+  const scope =
+    page === 'calendar' || currentConversation()?.type === 'dm'
+      ? 'personal'
+      : selected;
+  const members =
+    scope === 'personal' ? [people[0]] : currentConversation().members;
+  dialog(
+    'Make room for a plan',
+    [
+      '<form id="event-form"><label>Event title<input name="title" ',
+      'required maxlength="100" placeholder="e.g. Sprint ',
+      'planning"></label><div class="form-row"><label>Date<input ',
+      `type="date" name="date" required value="${localDate(new Date())}`,
+      '"></label><label>Time<input type="time" name="time" ',
+      'value="10:00" required></label></div><label>Responsible ',
+      'person<select name="owner">',
+      `${members.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(displayName(name))}</option>`).join('')}`,
+      `</select></label>${colorPicker()}${meetingFields(scope, scheduleMeeting)}`,
+      '<label>Notes<textarea name="notes" rows="3" maxlength="2000" ',
+      'placeholder="What should everyone know?"></textarea></label><p ',
+      'class="muted">',
+      `${scope === 'personal' ? 'Added to your personal calendar. You choose when to share it.' : 'Added to this group’s shared calendar.'}`,
+      '</p><button class="primary">Create event</button></form>',
+    ].join(''),
+  );
+  query('#event-form').addEventListener('change', event => {
+    if (event.target.name === 'color') {
+      query('#color-name').textContent = eventColor(event.target.value).name;
+    }
+  });
+  query('#event-form').onsubmit = event => {
+    event.preventDefault();
+    const file = Object.fromEntries(new FormData(event.target));
+    if (!file.title.trim()) {
+      return;
+    }
+    state.events.push({
+      ...file,
+      color: eventColor(file.color).id,
+      title: file.title.trim(),
+      scope,
+      meetingId: file.isMeeting ? crypto.randomUUID() : undefined,
+      meetingConversation: file.isMeeting
+        ? file.meetingConversation
+        : undefined,
+      id: crypto.randomUUID(),
+    });
+    month = new Date(file.date + 'T12:00:00');
+    month.setDate(1);
+    persist();
+    query('#dialog').close();
+    render();
+    toast('Event added to the calendar');
+  };
+}
+
+function newConversation(type) {
+  dialog(
+    type === 'group' ? 'Create a group' : 'Start a direct message',
+    [
+      `<form id="new-form">${renderGroupFields(type)}<label>`,
+      `${type === 'group' ? 'Add demo members' : 'Choose a demo contact'}`,
+      `</label>${renderMemberOptions(type)}`,
+      '<p class="muted">Local demo contacts. Real invitations and ',
+      'accounts will be added with the backend.</p><button ',
+      'class="primary">',
+      `${type === 'group' ? 'Create group' : 'Open conversation'}`,
+      '</button></form>',
+    ].join(''),
+  );
+  query('#new-form').onsubmit = event => {
+    event.preventDefault();
+    const formData = new FormData(event.target);
+    const members = formData.getAll('member');
+    const existing =
+      type === 'dm' &&
+      state.conversations.find(
+        conversation =>
+          conversation.type === 'dm' && conversation.name === members[0],
+      );
+    if (existing) {
+      selected = existing.id;
+    } else {
+      const name = type === 'group' ? formData.get('name').trim() : members[0];
+      if (!name) {
+        return;
+      }
+      selected = crypto.randomUUID();
+      state.conversations.push({
+        id: selected,
+        type,
+        name,
+        ...(type === 'group'
+          ? {
+            moderators: [people[0]],
+          }
+          : {}),
+        description: formData.get('description') || '',
+        members: [people[0], ...members],
+      });
+    }
+    page = 'messages';
+    tab = 'chat';
+    search = '';
+    persist();
+    query('#dialog').close();
+    render();
+  };
+}
+
+function bind() {
+  query('#edit-profile').onclick = editProfile;
+  bindMeetingStatus();
+  bindDeleteFile();
+  bindExpandFile();
+  bindFilePreviews();
+  bindDownloadFile();
+  bindUploadFiles();
+  bindAttachFiles();
+  bindFileSearch();
+  bindOrganizationSwitcher();
+  bindAddShared();
+  bindContactMessages();
+  bindConnectionSearch();
+  bindThemeSelect();
+  bindMobileMenu();
+  bindPageNavigation();
+  bindConversationNavigation();
+  bindConversationTabs();
+  bindConversationCreation();
+  bindEventSharing();
+  bindEventDetails();
+  bindMembers();
+  bindAddEvent();
+  bindCalendarNavigation();
+  bindComposer();
+}
+
+function bindDeleteFile() {
+  document
+    .querySelectorAll('[data-delete-file]')
+    .forEach(
+      button =>
+        (button.onclick = () => deleteFileDialog(button.dataset.deleteFile)),
+    );
+}
+
+function bindExpandFile() {
+  document
+    .querySelectorAll('[data-expand-file]')
+    .forEach(button => (button.onclick = () => expandFile(button)));
+}
+
+function bindFilePreviews() {
+  hydrateFilePreviews();
+}
+
+function bindDownloadFile() {
+  document
+    .querySelectorAll('[data-download-file]')
+    .forEach(
+      button =>
+        (button.onclick = () => downloadFile(button.dataset.downloadFile)),
+    );
+}
+
+function bindUploadFiles() {
+  if (query('#upload-files')) {
+    query('#upload-files').onclick = shareFilesDialog;
+  }
+}
+
+function bindAttachFiles() {
+  if (query('#attach-files')) {
+    query('#attach-files').onclick = shareFilesDialog;
+  }
+}
+
+function bindFileSearch() {
+  if (query('#file-search')) {
+    query('#file-search').oninput = event => {
+      let count = 0;
+      document.querySelectorAll('[data-file-match]').forEach(row => {
+        row.hidden = !row.dataset.fileMatch.includes(
+          event.target.value.trim().toLowerCase(),
+        );
+        if (!row.hidden) {
+          count++;
+        }
+      });
+      query('#files-empty').hidden = count !== 0;
+    };
+  }
+}
+
+function bindOrganizationSwitcher() {
+  query('#organization-switcher').onclick = organizationPicker;
+}
+
+function bindAddShared() {
+  document.querySelectorAll('[data-add-shared]').forEach(
+    button =>
+      (button.onclick = () => {
+        try {
+          addSharedEvent(state, button.dataset.addShared);
+          persist();
+          const scroll = query('#message-list').scrollTop;
+          render();
+          query('#message-list').scrollTop = scroll;
+          toast('Event copy added to the calendar');
+        } catch (error) {
+          toast(error.message);
+        }
+      }),
+  );
+}
+
+function bindContactMessages() {
+  document
+    .querySelectorAll('[data-contact]')
+    .forEach(
+      button => (button.onclick = () => openContact(button.dataset.contact)),
+    );
+}
+
+function bindConnectionSearch() {
+  if (query('#connection-search')) {
+    query('#connection-search').oninput = event => {
+      const query = event.target.value.trim().toLowerCase();
+      let count = 0;
+      document.querySelectorAll('[data-person]').forEach(row => {
+        row.hidden = !row.dataset.person.includes(query);
+        if (!row.hidden) {
+          count++;
+        }
+      });
+      query('#connections-empty').hidden = count !== 0;
+    };
+  }
+}
+
+function bindThemeSelect() {
+  query('#theme-select').onchange = event => {
+    if (!window.commonroomTheme.set(event.target.value)) {
+      toast('Theme changed for this session. Browser storage is unavailable.');
+    }
+  };
+}
+
+function bindMobileMenu() {
+  if (query('#mobile-menu')) {
+    query('#mobile-menu').onclick = () => {
+      dialog(
+        'Your conversations',
+        [
+          '<div class="mobile-conversations">',
+          `${renderMobileConversationLinks()}`,
+          '</div><button class="secondary" id="mobile-group">+ ',
+          'Group</button><button class="secondary" id="mobile-dm">+ Direct ',
+          'message</button>',
+        ].join(''),
+      );
+      document.querySelectorAll('[data-mobile-id]').forEach(
+        button =>
+          (button.onclick = () => {
+            selected = button.dataset.mobileId;
+            page = 'messages';
+            tab = 'chat';
+            search = '';
+            query('#dialog').close();
+            render();
+          }),
+      );
+      query('#mobile-group').onclick = () => {
+        query('#dialog').close();
+        newConversation('group');
+      };
+      query('#mobile-dm').onclick = () => {
+        query('#dialog').close();
+        newConversation('dm');
+      };
+    };
+  }
+}
+
+function bindPageNavigation() {
+  document.querySelectorAll('[data-page]').forEach(
+    button =>
+      (button.onclick = () => {
+        page = button.dataset.page;
+        render();
+      }),
+  );
+}
+
+function bindConversationNavigation() {
+  document.querySelectorAll('[data-conversation]').forEach(
+    button =>
+      (button.onclick = () => {
+        selected = button.dataset.conversation;
+        page = 'messages';
+        tab = 'chat';
+        search = '';
+        render();
+      }),
+  );
+}
+
+function bindConversationTabs() {
+  document.querySelectorAll('[data-tab]').forEach(
+    button =>
+      (button.onclick = () => {
+        tab = button.dataset.tab;
+        render();
+      }),
+  );
+}
+
+function bindConversationCreation() {
+  document
+    .querySelectorAll('[data-new]')
+    .forEach(
+      button => (button.onclick = () => newConversation(button.dataset.new)),
+    );
+}
+
+function bindEventSharing() {
+  document
+    .querySelectorAll('[data-share]')
+    .forEach(
+      button => (button.onclick = () => sharePicker(button.dataset.share)),
+    );
+}
+
+function bindEventDetails() {
+  document.querySelectorAll('[data-detail]').forEach(
+    button =>
+      (button.onclick = () => {
+        const event = state.events.find(
+          candidateEvent => candidateEvent.id === button.dataset.detail,
+        );
+        if (!event) {
+          return toast('This event is no longer available.');
+        }
+        dialog(
+          escapeHtml(event.title),
+          `<section class="event-popup" data-meeting-surface>
+            <p class="event-popup-meta">${escapeHtml(meetingTime(event))}<br>
+              <span>Responsible: ${escapeHtml(displayName(event.owner))}</span></p>
+            <p class="event-color-label" style="${eventColorStyle(event)}">
+              <span></span>${eventColor(event.color).name}</p>
+            <p class="event-notes">${escapeHtml(event.notes || 'No extra notes yet.')}</p>
+            ${event.meetingId ? `<p class="muted event-meeting-status" role="status" data-meeting-state="${escapeHtml(event.meetingId)}">Checking meeting status…</p>` : ''}
+            <div class="event-popup-actions">
+              ${event.meetingId ? `<a hidden class="primary" data-meeting-join="${escapeHtml(event.meetingId)}" target="_blank" rel="noopener" data-join-url="${escapeHtml(meetingUrl(organization.id, event, profile.displayName))}">Join call</a>` : ''}
+              <button class="secondary" id="detail-share">Share event ↗</button>
+              ${canDeleteEvent(state, event.id, people[0]) ? '<button class="primary danger" id="detail-delete">Delete event</button>' : ''}
+            </div>
+          </section>`,
+        );
+        if (query('#detail-delete')) {
+          query('#detail-delete').onclick = () => deleteEventDialog(event.id);
+        }
+        void refreshMeetingStatus();
+        query('#detail-share').onclick = () => {
+          query('#dialog').close();
+          sharePicker(event.id);
+        };
+      }),
+  );
+}
+
+function bindMembers() {
+  if (query('#members')) {
+    query('#members').onclick = () =>
+      dialog(
+        'Conversation members',
+        currentConversation()
+          .members.map(name =>
+            [
+              `<div class="member-row">${avatar(name)}${escapeHtml(displayName(name))}`,
+              `${currentConversation().type === 'group' ? `<span class="member-role">${currentConversation().moderators?.includes(name) ? 'Moderator' : 'Member'}</span>` : ''}`,
+              '</div>',
+            ].join(''),
+          )
+          .join(''),
+      );
+  }
+}
+
+function bindAddEvent() {
+  if (query('#schedule-meeting')) {
+    query('#schedule-meeting').onclick = () => addEvent(true);
+  }
+  if (query('#add-event')) {
+    query('#add-event').onclick = () => addEvent();
+  }
+}
+
+function bindCalendarNavigation() {
+  if (query('#prev')) {
+    query('#prev').onclick = () => {
+      month.setMonth(month.getMonth() - 1);
+      render();
+    };
+    query('#next').onclick = () => {
+      month.setMonth(month.getMonth() + 1);
+      render();
+    };
+    query('#today').onclick = () => {
+      month = new Date();
+      month.setDate(1);
+      render();
+    };
+  }
+}
+
+function bindComposer() {
+  if (query('#composer')) {
+    query('#message').value =
+      drafts.get(organization.id + ':' + selected) || '';
+    query('#message').oninput = saveMessageDraft;
+    query('#composer').onsubmit = sendMessage;
+    query('#message').onkeydown = handleMessageKeyDown;
+    query('#share-picker').onclick = openEventShareDialog;
+    query('#tip-share').onclick = openEventShareTip;
+    query('#view-calendar').onclick = openConversationCalendar;
+    query('#search').oninput = searchConversation;
+  }
+}
+
+render();
+persist();
+for (const workspace of organizations.organizations) {
+  if (workspace.state.pendingFileDeletes?.length) {
+    void cleanupDeletedFiles(workspace.id, workspace.state, () =>
+      saveOrganizations(localStorage, organizations),
+    ).catch(() => {});
+  }
+}
+
+function saveMessageDraft(event) {
+  return drafts.set(organization.id + ':' + selected, event.target.value);
+}
+
+function sendMessage(event) {
+  event.preventDefault();
+  const text = query('#message').value.trim();
+  if (!text) {
+    return;
+  }
+  state.messages.push({
+    id: crypto.randomUUID(),
+    conversation: selected,
+    author: people[0],
+    text,
+    time: new Date().toLocaleTimeString('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }),
+  });
+  drafts.delete(organization.id + ':' + selected);
+  persist();
+  search = '';
+  render();
+  query('#message-list').scrollTop = 999999;
+  query('#message').focus();
+}
+
+function handleMessageKeyDown(event) {
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault();
+    query('#composer').requestSubmit();
+  }
+}
+
+function openEventShareDialog() {
+  return sharePicker();
+}
+
+function openEventShareTip() {
+  return sharePicker();
+}
+
+function openConversationCalendar() {
+  if (currentConversation().type === 'group') {
+    tab = 'calendar';
+  } else {
+    page = 'calendar';
+  }
+  render();
+}
+
+function searchConversation(event) {
+  const cursorPosition = event.target.selectionStart;
+  search = event.target.value;
+  render();
+  query('#search').focus();
+  query('#search').setSelectionRange(cursorPosition, cursorPosition);
+}
+
+function bindMeetingStatus() {
+  clearInterval(meetingStatusTimer);
+  const registrations = [];
+  for (const workspace of organizations.organizations) {
+    for (const event of workspace.state.events.filter(
+      item => item.meetingId && !item.sourceEventId,
+    )) {
+      const key = `${workspace.id}:${event.meetingId}`;
+      const signature = JSON.stringify(registrationData(workspace, event));
+      let entry = meetingRegistrations.get(key);
+      if (entry?.signature !== signature) {
+        entry = {signature, promise: registerMeeting(workspace, event)};
+        meetingRegistrations.set(key, entry);
+        entry.promise.catch(() => meetingRegistrations.delete(key));
+      }
+      registrations.push(entry.promise);
+    }
+  }
+  void Promise.all(registrations)
+    .then(refreshMeetingStatus)
+    .catch(() => {
+      toast('Meeting synchronization unavailable. Check the local server.');
+    });
+  meetingStatusTimer = setInterval(() => {
+    void refreshMeetingStatus();
+  }, 15000);
+}
+
+async function refreshMeetingStatus() {
+  const workspaceId = organization.id;
+  const labels = [...document.querySelectorAll('[data-meeting-state]')];
+  await Promise.all(
+    labels.map(async label => {
+      const room = `${workspaceId}:${label.dataset.meetingState}`;
+      let meeting;
+      try {
+        const registration = meetingRegistrations.get(room);
+        if (registration) {
+          await registration.promise;
+        }
+        const response = await fetch(
+          `/api/calls/status?${new URLSearchParams({room})}`,
+          {cache: 'no-store'},
+        );
+        if (!response.ok) {
+          throw new Error('Meeting status unavailable');
+        }
+        meeting = await response.json();
+      } catch {
+        meeting = {state: 'unknown'};
+      }
+      if (label.isConnected && organization.id === workspaceId) {
+        updateMeetingAccess(label, meeting);
+      }
+    }),
+  );
+}
+
+function deleteEventDialog(eventId) {
+  const targetState = state;
+  const actor = people[0];
+  const event = targetState.events.find(item => item.id === eventId);
+  if (!event || !canDeleteEvent(targetState, eventId, actor)) {
+    return toast('Only this group’s moderators can delete its events.');
+  }
+  dialog(
+    'Delete calendar event?',
+    `
+    <p class="event-notes">Delete <strong>${escapeHtml(event.title)}</strong>
+      from this group’s calendar? This cannot be undone.</p>
+    <p class="muted">Shared references will show that the event is unavailable.
+      Independent copies on other calendars will stay.</p>
+    ${event.meetingId ? '<p class="muted">This removes the calendar entry. To end an active call for everyone, use End meeting inside the call.</p>' : ''}
+    <p class="file-error" id="delete-event-error" role="alert"></p>
+    <div class="event-popup-actions">
+      <button class="secondary" id="cancel-event-delete">Cancel</button>
+      <button class="primary danger" id="confirm-event-delete">Delete event</button>
+    </div>`,
+  );
+  query('#cancel-event-delete').onclick = () => query('#dialog').close();
+  query('#confirm-event-delete').onclick = () => {
+    const confirm = query('#confirm-event-delete');
+    confirm.disabled = true;
+    try {
+      deleteCalendarEvent(targetState, eventId, actor, () =>
+        saveOrganizations(localStorage, organizations),
+      );
+    } catch {
+      query('#delete-event-error').textContent =
+        'Could not delete the event. Check your moderator access and browser storage, then try again.';
+      confirm.disabled = false;
+      return;
+    }
+    query('#dialog').close();
+    render();
+    toast('Event deleted from the group calendar');
+  };
+}
+
+function editProfile() {
+  let draftPhoto = profile.photo;
+  let photoVersion = 0;
+  dialog(
+    'Your profile',
+    `<form id="profile-form">
+    <div class="profile-preview" id="profile-preview"></div>
+    <label>Display name<input name="displayName" required maxlength="60" value="${escapeHtml(profile.displayName)}" autocomplete="nickname"></label>
+    <label>Role or title<input name="title" maxlength="80" value="${escapeHtml(profile.title)}" placeholder="e.g. Software engineering student"></label>
+    <label>Bio<textarea name="bio" rows="3" maxlength="300" placeholder="A little about you">${escapeHtml(profile.bio)}</textarea></label>
+    <label>Avatar color<select name="color">${Object.entries(profileColors)
+      .map(
+        ([id, name]) =>
+          `<option value="${id}" ${profile.color === id ? 'selected' : ''}>${name}</option>`,
+      )
+      .join('')}</select></label>
+    <label>Profile photo<input id="profile-photo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="profile-photo-help"></label>
+    <p class="muted" id="profile-photo-help">JPG, PNG, or WebP, up to 5 MB. Photos are cropped to a square and saved on this browser.</p>
+    <button class="secondary" id="remove-profile-photo" type="button">Remove photo</button>
+    <p class="muted">Your profile applies across your organizations. Your role here is a display label; it does not change your permissions.</p>
+    <p id="profile-error" class="file-error" role="alert"></p>
+    <div class="event-popup-actions"><button type="button" class="secondary" id="cancel-profile">Cancel</button><button class="primary" id="save-profile">Save profile</button></div>
+  </form>`,
+  );
+  const form = query('#profile-form');
+  const preview = query('#profile-preview');
+  const error = query('#profile-error');
+  const save = query('#save-profile');
+  const draft = () => ({
+    ...Object.fromEntries(new FormData(form)),
+    photo: draftPhoto,
+  });
+  const updatePreview = () => {
+    const value = draft();
+    preview.innerHTML = `${profileAvatar(value)}<div><strong>${escapeHtml(value.displayName || 'Your name')}</strong><small>${escapeHtml(value.title || 'Your profile')}</small></div>`;
+    form.querySelector('#remove-profile-photo').disabled = !draftPhoto;
+  };
+  form.addEventListener('input', updatePreview);
+  form.querySelector('#profile-photo').onchange = async event => {
+    const file = event.target.files[0];
+    if (!file) {
+      return;
+    }
+    const version = ++photoVersion;
+    save.disabled = true;
+    error.textContent = '';
+    try {
+      const photo = await readProfilePhoto(file);
+      if (version === photoVersion && form.isConnected) {
+        draftPhoto = photo;
+        updatePreview();
+      }
+    } catch (problem) {
+      if (version === photoVersion) {
+        error.textContent = problem.message || 'Could not read this image.';
+      }
+    } finally {
+      if (version === photoVersion) {
+        save.disabled = false;
+      }
+    }
+  };
+  form.querySelector('#remove-profile-photo').onclick = () => {
+    photoVersion++;
+    draftPhoto = '';
+    form.querySelector('#profile-photo').value = '';
+    save.disabled = false;
+    error.textContent = '';
+    updatePreview();
+  };
+  query('#cancel-profile').onclick = () => query('#dialog').close();
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (save.disabled) {
+      return;
+    }
+    try {
+      profile = saveProfile(localStorage, draft());
+    } catch (problem) {
+      error.textContent =
+        problem.message === 'Enter a display name.'
+          ? problem.message
+          : 'Could not save your profile. Check browser storage and try again.';
+      return;
+    }
+    query('#dialog').close();
+    render();
+    toast('Profile updated');
+  };
+  updatePreview();
+}

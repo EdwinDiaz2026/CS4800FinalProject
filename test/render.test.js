@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {renderScreens} from './helpers/render-app.js';
+
+// Baselines were captured from the app before the readability refactor.
+test('existing screens retain markup apart from added navigation controls', async () => {
+  const fixtureUrl = new URL('./fixtures/render-hashes.json', import.meta.url);
+  const baseline = JSON.parse(await readFile(fixtureUrl, 'utf8'));
+  const screens = await renderScreens(
+    new URL('../src/app.js', import.meta.url),
+  );
+
+  for (const [name, markup] of Object.entries(screens)) {
+    if (name === 'groupMeetings') {
+      assert.match(markup, /Friday.*3:00 PM/);
+      assert.match(markup, /Join call/);
+      assert.match(markup, /call\.html\?room=/);
+      continue;
+    }
+    if (name === 'directMeetings') {
+      assert.match(markup, /No meetings yet/);
+      assert.match(markup, /Schedule meeting/);
+      continue;
+    }
+    const originalMarkup = markup
+      .replace(
+        /<button data-tab="meetings"[^>]*>Meetings <span>.*?<\/span><\/button>/,
+        '',
+      )
+      .replace(
+        /<button class="profile-edit-button secondary"[^>]*>Profile<\/button>/,
+        '',
+      );
+    const digest = createHash('sha256').update(originalMarkup).digest('hex');
+    assert.equal(digest, baseline[name], `${name} markup changed`);
+  }
+});
+
+test('custom profile renders safely while existing messages remain yours', async () => {
+  const screens = await renderScreens(
+    new URL('../src/app.js', import.meta.url),
+    {
+      displayName: '<Alex & Co>',
+      title: 'Student developer',
+      color: 'blue',
+    },
+  );
+  assert.match(screens.groupChat, /&lt;Alex &amp; Co&gt;/);
+  assert.doesNotMatch(screens.groupChat, /<Alex & Co>/);
+  assert.match(screens.groupChat, /profile-blue/);
+  assert.match(screens.groupChat, /Student developer/);
+  assert.match(
+    screens.groupChat,
+    /&lt;Alex &amp; Co&gt;<\/strong><span class="you">you/,
+  );
+  assert.match(screens.personalCalendar, /&lt;Alex &amp; Co&gt;/);
+});
