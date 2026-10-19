@@ -1,4 +1,5 @@
 import {prepareMeeting} from './meeting-session.js';
+import {CallPolling} from './call-polling.js';
 
 const params = new URLSearchParams(location.search);
 const room = params.get('room');
@@ -231,7 +232,10 @@ async function joinCall() {
     query('#call-lobby').hidden = true;
     query('#call-controls').hidden = false;
     status('Connecting to meeting…');
-    events = new EventSource(endpoint('events'));
+    events =
+      window.commonroomCallTransport === 'poll'
+        ? new CallPolling(endpoint('events'))
+        : new EventSource(endpoint('events'));
     const activeEvents = events;
     signalQueue = Promise.resolve();
     events.onmessage = event => {

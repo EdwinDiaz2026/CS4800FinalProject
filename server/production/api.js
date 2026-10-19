@@ -15,10 +15,11 @@ import {visibleState, applyChanges} from './state.js';
 import {normalizeProfile} from '../../src/profile.js';
 import {fileKind} from '../../src/files.js';
 
-export function createApi(database, origin) {
+export function createApi(database, origin, {serverless = false} = {}) {
   const secure = new URL(origin).protocol === 'https:';
   const cookieName = secure ? '__Host-commonroom' : 'commonroom';
   const attempts = new Map();
+  const maxFileSize = (serverless ? 3 : 10) * 1024 * 1024;
   const reply = (res, status, value) => {
     res.writeHead(status, {
       'Content-Type': 'application/json',
@@ -101,7 +102,13 @@ export function createApi(database, origin) {
         state: visibleState(org.state, actor),
       });
     }
-    return {activeId: organizations[0]?.id, organizations, profiles, actor};
+    return {
+      activeId: organizations[0]?.id,
+      organizations,
+      profiles,
+      actor,
+      maxFileSize,
+    };
   }
 
   async function handle(request, response) {
@@ -123,20 +130,41 @@ export function createApi(database, origin) {
         return true;
       }
       if (['login', 'signup'].includes(route) && request.method === 'POST') {
-        const key = request.socket.remoteAddress;
-        const now = Date.now();
-        for (const [address, attempt] of attempts) {
-          if (attempt.until < now) {
-            attempts.delete(address);
+        if (serverless) {
+          const key = digest(
+            String(
+              request.headers['x-vercel-forwarded-for'] ||
+                request.socket.remoteAddress ||
+                'unknown',
+            ),
+          );
+          const now = Date.now();
+          await database.query('DELETE FROM auth_attempts WHERE until_at<$1', [
+            now,
+          ]);
+          const result = await database.query(
+            'INSERT INTO auth_attempts(key,count,until_at) VALUES($1,1,$2) ON CONFLICT(key) DO UPDATE SET count=auth_attempts.count+1 RETURNING count',
+            [key, now + 15 * 60 * 1000],
+          );
+          if (result.rows[0].count > 30) {
+            fail(429, 'Too many attempts. Try again in 15 minutes.');
           }
-        }
-        const attempt = attempts.get(key) || {
-          count: 0,
-          until: now + 15 * 60 * 1000,
-        };
-        attempts.set(key, attempt);
-        if (++attempt.count > 30) {
-          fail(429, 'Too many attempts. Try again in 15 minutes.');
+        } else {
+          const key = request.socket.remoteAddress;
+          const now = Date.now();
+          for (const [address, attempt] of attempts) {
+            if (attempt.until < now) {
+              attempts.delete(address);
+            }
+          }
+          const attempt = attempts.get(key) || {
+            count: 0,
+            until: now + 15 * 60 * 1000,
+          };
+          attempts.set(key, attempt);
+          if (++attempt.count > 30) {
+            fail(429, 'Too many attempts. Try again in 15 minutes.');
+          }
         }
         const data = await json(request);
         const email = text(data.email, 254, true).toLowerCase();
@@ -348,7 +376,7 @@ export function createApi(database, origin) {
           fail(403, 'Conversation access denied.');
         }
         if (request.method === 'POST') {
-          const bytes = await body(request, 10 * 1024 * 1024);
+          const bytes = await body(request, maxFileSize);
           const usage = await database.query(
             'SELECT COALESCE(sum(octet_length(bytes)),0) AS size FROM uploads WHERE organization=$1',
             [orgId],

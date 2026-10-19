@@ -4,13 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node server.mjs",
+    "dev": "node demo.mjs",
     "start": "node server/production/main.mjs",
     "test": "node --test test/*.test.js",
     "format": "prettier --write \"src/**/*.js\" \"server/**/*.js\" \"server/**/*.mjs\" \"test/**/*.js\" \"*.js\" \"*.mjs\" && eslint . --fix",
     "style:check": "eslint .",
-    "demo": "node server.mjs",
-    "admin": "node server/production/admin.mjs"
+    "demo": "node demo.mjs",
+    "admin": "node server/production/admin.mjs",
+    "build": "node scripts/build-vercel.mjs",
+    "db:migrate": "node scripts/migrate.mjs"
   },
   "dependencies": {
     "pdfjs-dist": "5.5.207",
@@ -21,5 +23,8 @@
     "@stylistic/eslint-plugin": "5.10.0",
     "eslint": "10.12.0",
     "prettier": "3.9.10"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }

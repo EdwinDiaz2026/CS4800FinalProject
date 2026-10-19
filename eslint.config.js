@@ -2,11 +2,13 @@ import stylistic from '@stylistic/eslint-plugin';
 
 export default [
   {
-    ignores: ['node_modules/**'],
+    ignores: ['node_modules/**', 'public/**', '.vercel/**'],
   },
   {
     files: [
       'src/**/*.js',
+      'api/**/*.mjs',
+      'scripts/**/*.mjs',
       'server/**/*.js',
       'server/**/*.mjs',
       'test/**/*.js',

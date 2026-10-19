@@ -95,8 +95,11 @@ export async function storeFiles(organizationId, conversation, files) {
     const uploaded = [];
     try {
       for (const file of files) {
-        if (file.size > 10 * 1024 * 1024) {
-          throw new Error('Each file must be 10 MB or smaller for this pilot.');
+        const maximum = server.data.maxFileSize || 10 * 1024 * 1024;
+        if (file.size > maximum) {
+          throw new Error(
+            `Each file must be ${maximum / 1024 / 1024} MB or smaller for this deployment.`,
+          );
         }
         const params = new URLSearchParams({
           organization: organizationId,

@@ -546,7 +546,9 @@ function filesPage(conversation) {
     '</div><p class="empty" id="files-empty" ',
     `${files.length ? 'hidden' : ''}>`,
     `${files.length ? 'No files match your search.' : 'No files yet. Share the first file with this conversation.'}`,
-    '</p><p class="muted">Saved in this browser · up to 50 MB per ',
+    window.commonroomServer
+      ? `</p><p class="muted">Saved to your workspace · up to ${(window.commonroomServer.data.maxFileSize || 10485760) / 1048576} MB per `
+      : '</p><p class="muted">Saved in this browser · up to 50 MB per ',
     'file. Office documents and other unsupported formats can be ',
     'downloaded.</p></div></section>',
   ].join('');
@@ -851,7 +853,9 @@ function shareFilesDialog() {
     [
       '<form id="file-form"><label>Choose files<input id="file-input" ',
       'type="file" multiple required></label><p class="muted">Up to 10 ',
-      'files, 50 MB each. Share images, PDFs, audio, video, documents, ',
+      window.commonroomServer
+        ? `files, ${(window.commonroomServer.data.maxFileSize || 10485760) / 1048576} MB each. Share images, PDFs, audio, video, documents, `
+        : 'files, 50 MB each. Share images, PDFs, audio, video, documents, ',
       'and more.</p><p id="chosen-files" class="muted" ',
       'aria-live="polite"></p><label>Message (optional)<textarea ',
       'name="caption" rows="2" maxlength="4000" placeholder="Add some ',

@@ -2,11 +2,11 @@
 
 A communication and planning app with a local demo and an invitation-only hosted pilot.
 
-For real accounts and deployment, see [DEPLOYMENT.md](DEPLOYMENT.md). `npm start` runs the PostgreSQL-backed server; `npm run demo` keeps the original local prototype.
+For Vercel, follow [VERCEL.md](VERCEL.md). For Docker deployment, see [DEPLOYMENT.md](DEPLOYMENT.md). `npm start` runs the PostgreSQL-backed server; `npm run demo` keeps the original local prototype.
 
 ## Run the local demo
 
-Requires Node.js 20 or newer. Install the pinned PDF renderer dependency with `npm install` before the first run.
+Requires Node.js 22. Install the pinned PDF renderer dependency with `npm install` before the first run.
 
 ```sh
 npm install
@@ -34,7 +34,7 @@ This is a single-browser prototype, not a multi-user messaging service. Demo con
 - `src/store.js`: demo data, persistence, calendar filtering, event sharing.
 - `src/app.js`: screens and interactions.
 - `src/style.css`: responsive visual design.
-- `server.mjs`: loopback-only development server.
+- `demo.mjs`: loopback-only development server.
 - `test/store.test.js`: isolation, sharing, and persistence tests.
 
 ## Deployment path

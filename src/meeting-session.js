@@ -60,6 +60,7 @@ export async function prepareMeeting(room, memberLink) {
         throw new Error(meeting.message || 'Meeting access denied.');
       }
       window.commonroomIceServers = settings.iceServers;
+      window.commonroomCallTransport = settings.transport;
       return meeting;
     }
   }

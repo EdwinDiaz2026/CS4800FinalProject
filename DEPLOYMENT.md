@@ -1,4 +1,6 @@
-# Deploying the invitation-only pilot
+# Deploying the invitation-only pilot with Docker
+
+For Vercel, use [VERCEL.md](VERCEL.md). The single-instance constraints below apply to the Docker server; Vercel uses PostgreSQL-backed signaling and participant leases.
 
 This is a **single-instance, small-team pilot**, with a separate local demo. The deployment path uses PostgreSQL-backed accounts, sessions, profiles, organizations, messages, calendars, and uploaded files. The existing demo remains at `npm run demo` / `npm run dev`; its browser data is not migrated or exposed to hosted users.
 

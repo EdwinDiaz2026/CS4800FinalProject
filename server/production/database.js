@@ -7,7 +7,9 @@ export function connectDatabase() {
   }
   return new pg.Pool({
     connectionString: process.env.DATABASE_URL,
-    max: 10,
+    max: process.env.VERCEL ? 2 : 10,
+    connectionTimeoutMillis: 10000,
+    idleTimeoutMillis: 10000,
     ssl:
       process.env.DATABASE_SSL === 'true'
         ? {rejectUnauthorized: true}

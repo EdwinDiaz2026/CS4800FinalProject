@@ -25,3 +25,6 @@ CREATE TABLE IF NOT EXISTS uploads (
 CREATE TABLE IF NOT EXISTS meeting_records (id text PRIMARY KEY, record jsonb NOT NULL);
 CREATE INDEX IF NOT EXISTS session_expiry ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS upload_scope ON uploads(organization, conversation);
+CREATE TABLE IF NOT EXISTS auth_attempts (
+ key text PRIMARY KEY, count integer NOT NULL, until_at bigint NOT NULL
+);
