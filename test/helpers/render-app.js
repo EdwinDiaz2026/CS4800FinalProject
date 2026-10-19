@@ -96,7 +96,7 @@ export async function renderScreens(sourcePath, profileValue, hostedData) {
   const scenarios = hostedData
     ? {
       hostedConnections: "page = 'connections';",
-      hostedChat: `page = 'messages'; selected = '${organizations.organizations[0].state.conversations[0].id}'; tab = 'chat';`,
+      hostedChat: `page = 'messages'; selected = '${organizations.organizations[0].state.conversations[0]?.id || ''}'; tab = 'chat';`,
     }
     : SCENARIOS;
   for (const [name, setup] of Object.entries(scenarios)) {

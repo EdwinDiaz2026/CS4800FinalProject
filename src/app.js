@@ -44,7 +44,9 @@ const drafts = new Map();
 const meetingRegistrations = new Map();
 let meetingStatusTimer;
 let selected = state.conversations[0]?.id;
-let page = 'connections';
+let page = window.commonroomServer?.openConversation
+  ? 'messages'
+  : 'connections';
 let tab = 'chat';
 let search = '';
 let month = new Date();
@@ -222,6 +224,9 @@ function meetingFields(scope, scheduleMeeting) {
 }
 
 function renderMainContent(conversation) {
+  if (page === 'messages' && !conversation) {
+    return connections();
+  }
   return page === 'connections'
     ? connections()
     : page === 'calendar'
@@ -260,9 +265,17 @@ function renderMainContent(conversation) {
       ].join('');
 }
 
+function contactIds() {
+  return [
+    ...new Set([
+      ...people.slice(1),
+      ...(window.commonroomServer?.data.connections || []).map(item => item.id),
+    ]),
+  ];
+}
+
 function renderConnectionList() {
-  return people
-    .slice(1)
+  return contactIds()
     .map(name => {
       const groups = state.conversations.filter(
         conversation =>
@@ -986,7 +999,7 @@ function render() {
     `${page === 'connections' ? 'active' : ''}`,
     '" data-page="connections" aria-label="Connections" ',
     'title="Connections"><span>♧</span> Connections <span ',
-    `class="count">${people.length - 1}`,
+    `class="count">${contactIds().length}`,
     '</span></button><button class="nav ',
     `${page === 'calendar' ? 'active' : ''}`,
     '" data-page="calendar"><span>▦</span> My calendar</button><div ',
@@ -1028,8 +1041,12 @@ function connections() {
     'class="page-heading"><div><span class="eyebrow">YOUR PEOPLE, IN ',
     'ONE PLACE</span><h1>Connections</h1><p>Stay connected with the ',
     'people you study and work with.</p></div><span ',
-    `class="connection-total">${people.length - 1}`,
-    ' connections</span></div><div class="connections-content"><label ',
+    `class="connection-total">${contactIds().length}`,
+    ' connections</span></div>',
+    window.commonroomServer
+      ? '<div class="connection-share"><button class="primary" id="share-connection">Share my connection link ↗</button><p class="muted">Connect by sharing a link. Organization teammates are also listed below.</p></div>'
+      : '',
+    '<div class="connections-content"><label ',
     'class="connections-search">Search connections<input ',
     'id="connection-search" type="search" placeholder="Search by ',
     'name" autocomplete="off"></label><div class="connection-list" ',
@@ -1043,6 +1060,14 @@ function connections() {
 }
 
 function openContact(name) {
+  const connection = window.commonroomServer?.data.connections?.find(
+    item => item.id === name,
+  );
+  if (connection) {
+    organization = selectOrganization(organizations, connection.organization);
+    state = organization.state;
+    people = organization.people;
+  }
   if (!people.slice(1).includes(name)) {
     return;
   }
@@ -1454,6 +1479,10 @@ function bindContactMessages() {
 }
 
 function bindConnectionSearch() {
+  if (query('#share-connection')) {
+    query('#share-connection').onclick = () =>
+      window.commonroomServer.connectionDialog();
+  }
   if (query('#connection-search')) {
     query('#connection-search').oninput = event => {
       const query = event.target.value.trim().toLowerCase();

@@ -40,6 +40,8 @@ URL** for runtime requests. Set these in Vercel's Production environment:
 | `NODEJS_HELPERS` | `0` (also set by vercel.json, keeps request/file bytes intact) |
 | `TURN_URLS` | Real TURN URLs, comma-separated; optional until enabling calls |
 | `TURN_SECRET` | Matching TURN REST shared secret; required for calls |
+| `RESEND_API_KEY` | Resend sending API key; mark Sensitive |
+| `EMAIL_FROM` | `Commonroom <accounts@your-verified-domain.com>` |
 
 Use your provider's certificate-verifying TLS settings; do not disable certificate
 verification. `DOMAIN`, `POSTGRES_PASSWORD`, and Docker volumes are not used on
@@ -50,23 +52,39 @@ Use the canonical `PUBLIC_ORIGIN` domain when signing in. Mutations from other
 origins are rejected. For Preview deployments use a separate test database and an
 explicit matching preview origin; do not share production credentials casually.
 
-## 3. Initialize the database and create your first invitation
+## 3. Set up email verification and initialize the database
 
-On your own computer, install dependencies with `npm ci`. Create a private,
-ignored `.env.vercel.local` file with `DATABASE_URL`, `DATABASE_SSL`, and
-`PUBLIC_ORIGIN`. Use the provider's direct connection URL here if required for
-schema administration. Then run with Node 22:
+Create a Resend account and verify a domain you control by adding the DNS records
+Resend provides. Set `RESEND_API_KEY` as a Sensitive production variable and
+`EMAIL_FROM` to an address on that verified domain. Vercel's shared `vercel.app`
+domain is not a sending domain you control. Resend's test sender does not support
+sending signup emails to arbitrary users. See [Resend domain setup](https://resend.com/docs/dashboard/domains/introduction).
+
+Run the schema migration, including the new signup-code and connection tables,
+before redeploying. On your computer use a private `.env.vercel.local` file with
+`DATABASE_URL`, `DATABASE_SSL`, and `PUBLIC_ORIGIN`, then run with Node 22:
 
 ```sh
 node --env-file=.env.vercel.local scripts/migrate.mjs
-node --env-file=.env.vercel.local server/production/admin.mjs invite-owner your-email@example.com "My organization"
 ```
 
-The second command prints a private signup invitation. Open it after deployment,
-use that same email address, and choose your password. Share additional
-invitations from Account after signing in. No invitation emails are sent
-for you. Rerun the migration command before deploying future schema changes.
-Migrations are explicit, rather than running concurrently in every cold start.
+Anyone can now open `/signup`, request a six-digit email code, verify it, and
+then choose their display name and password. No first-owner invitation or setup
+secret is required. Each new user gets a private workspace they own. Existing
+accounts continue to work. Organization invitations are still available to join
+private school/work spaces; they no longer bypass email verification for signup.
+
+Codes expire after ten minutes and five incorrect attempts. Resends invalidate
+previous codes and verification tickets. Sending is limited to one email per
+minute and five per hour per address, in addition to the IP request limits.
+Failed delivery cannot create an account. Email codes and verification tickets
+are not logged or stored as plaintext. No real email is sent by automated tests.
+
+In **Connections → Share my connection link**, users can copy a link. Opening it
+while signed in adds a mutual connection and creates a private direct-conversation
+workspace. Signed-out visitors can sign in or finish signup first; the link is
+preserved. Sharing does not grant membership in other organizations. **Replace
+link** invalidates previous links without removing existing connections.
 
 ## 4. Redeploy and verify
 
@@ -78,8 +96,9 @@ run `npm run build` and include `api/index.mjs`; it should no longer report
 - `/signup` and `/login` display their respective account forms.
 - `/api/live/health` returns `{"ok":true}` when the database is reachable.
 - `/api/live/bootstrap` returns 401 when signed out (not 404).
-- Use the owner invitation, then verify messages, calendars, profile changes,
-  files, and logout using two browser profiles.
+- Sign up with two real email addresses and verify code delivery, expiry, and
+  resend. Test a connection link before and after signing in; then verify
+  messages, calendars, profile changes, files, and logout in both profiles.
 - With TURN configured, test calls on two different networks. Check moderator
   end, rejoin rejection, and an empty meeting's ten-minute expiry.
 

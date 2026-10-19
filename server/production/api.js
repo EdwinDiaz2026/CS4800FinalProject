@@ -1,3 +1,5 @@
+import {createVerification, emailAddress} from './verification.js';
+import {connectionList, connectionLink, connectAccount} from './connections.js';
 import {randomUUID} from 'node:crypto';
 import {
   token,
@@ -15,7 +17,12 @@ import {visibleState, applyChanges} from './state.js';
 import {normalizeProfile} from '../../src/profile.js';
 import {fileKind} from '../../src/files.js';
 
-export function createApi(database, origin, {serverless = false} = {}) {
+export function createApi(
+  database,
+  origin,
+  {serverless = false, sendEmail} = {},
+) {
+  const verification = createVerification(database, sendEmail);
   const secure = new URL(origin).protocol === 'https:';
   const cookieName = secure ? '__Host-commonroom' : 'commonroom';
   const attempts = new Map();
@@ -76,12 +83,15 @@ export function createApi(database, origin, {serverless = false} = {}) {
   }
 
   async function bootstrap(actor) {
+    const connections = await connectionList(database, actor);
     const orgs = await database.query(
       'SELECT o.*,m.role FROM organizations o JOIN memberships m ON m.organization=o.id WHERE m.account=$1 ORDER BY o.name',
       [actor],
     );
     const organizations = [];
-    const profiles = {};
+    const profiles = Object.fromEntries(
+      connections.map(item => [item.id, item.profile]),
+    );
     for (const org of orgs.rows) {
       const members = await database.query(
         'SELECT u.id,u.profile FROM users u JOIN memberships m ON m.account=u.id WHERE m.organization=$1 ORDER BY u.id',
@@ -92,7 +102,9 @@ export function createApi(database, origin, {serverless = false} = {}) {
       });
       organizations.push({
         id: org.id,
-        name: org.name,
+        name: connections.find(item => item.organization === org.id)
+          ? `Direct · ${connections.find(item => item.organization === org.id).profile.displayName}`
+          : org.name,
         description: 'Your shared workspace',
         role: org.role,
         people: [
@@ -108,6 +120,7 @@ export function createApi(database, origin, {serverless = false} = {}) {
       profiles,
       actor,
       maxFileSize,
+      connections,
     };
   }
 
@@ -129,7 +142,10 @@ export function createApi(database, origin, {serverless = false} = {}) {
         reply(response, 200, {ok: true});
         return true;
       }
-      if (['login', 'signup'].includes(route) && request.method === 'POST') {
+      if (
+        ['login', 'signup', 'signup-start', 'signup-verify'].includes(route) &&
+        request.method === 'POST'
+      ) {
         if (serverless) {
           const key = digest(
             String(
@@ -167,7 +183,19 @@ export function createApi(database, origin, {serverless = false} = {}) {
           }
         }
         const data = await json(request);
-        const email = text(data.email, 254, true).toLowerCase();
+        if (route === 'signup-start') {
+          reply(response, 200, await verification.start(data.email));
+          return true;
+        }
+        if (route === 'signup-verify') {
+          reply(
+            response,
+            200,
+            await verification.verify(data.challenge, data.code),
+          );
+          return true;
+        }
+        const email = emailAddress(data.email);
         let user;
         if (route === 'login') {
           const found = await database.query(
@@ -187,14 +215,13 @@ export function createApi(database, origin, {serverless = false} = {}) {
         } else {
           const password = await passwordHash(data.password);
           user = await transaction(database, async client => {
-            const invite = await client.query(
-              'SELECT * FROM invitations WHERE token=$1 AND email=$2 AND used_at IS NULL AND expires_at>now() FOR UPDATE',
-              [digest(text(data.invite, 100, true)), email],
+            const verified = await client.query(
+              'SELECT * FROM signup_codes WHERE email=$1 AND ticket_hash=$2 AND verified=true AND expires_at>$3 FOR UPDATE',
+              [email, digest(text(data.ticket, 100, true)), Date.now()],
             );
-            if (!invite.rows[0]) {
-              fail(403, 'Invitation is invalid or expired.');
+            if (!verified.rows[0]) {
+              fail(403, 'Verify your email before creating an account.');
             }
-            const record = invite.rows[0];
             const id = randomUUID();
             const profile = normalizeProfile({
               displayName: text(data.displayName, 60, true),
@@ -203,15 +230,19 @@ export function createApi(database, origin, {serverless = false} = {}) {
               'INSERT INTO users(id,email,password,profile) VALUES($1,$2,$3,$4)',
               [id, email, password, profile],
             );
-            await client.query('INSERT INTO memberships VALUES($1,$2,$3)', [
-              record.organization,
-              id,
-              record.role,
+            const workspaceId = randomUUID();
+            await client.query('INSERT INTO organizations VALUES($1,$2,$3)', [
+              workspaceId,
+              'My workspace',
+              {conversations: [], events: [], messages: []},
             ]);
             await client.query(
-              'UPDATE invitations SET used_at=now() WHERE token=$1',
-              [record.token],
+              "INSERT INTO memberships VALUES($1,$2,'owner')",
+              [workspaceId, id],
             );
+            await client.query('DELETE FROM signup_codes WHERE email=$1', [
+              email,
+            ]);
             return id;
           });
         }
@@ -220,6 +251,24 @@ export function createApi(database, origin, {serverless = false} = {}) {
         return true;
       }
       const user = await authenticate(request);
+      if (route === 'connection-link' && request.method === 'POST') {
+        const data = await json(request);
+        reply(
+          response,
+          200,
+          await connectionLink(database, user.id, origin, data.rotate === true),
+        );
+        return true;
+      }
+      if (route === 'connect' && request.method === 'POST') {
+        const data = await json(request);
+        reply(
+          response,
+          200,
+          await connectAccount(database, user.id, data.token),
+        );
+        return true;
+      }
       if (route === 'bootstrap' && request.method === 'GET') {
         reply(response, 200, await bootstrap(user.id));
         return true;
@@ -454,7 +503,7 @@ export function createApi(database, origin, {serverless = false} = {}) {
           status === 500
             ? 'The server could not complete this request.'
             : error.code === '23505'
-              ? 'This account already exists. Sign in to accept the invitation.'
+              ? 'This account already exists. Sign in instead.'
               : error.message,
       });
     }

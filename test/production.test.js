@@ -51,7 +51,10 @@ test(
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const origin = `http://127.0.0.1:${server.address().port}`;
-    const api = createApi(database, origin);
+    const codes = new Map();
+    const api = createApi(database, origin, {
+      sendEmail: async (email, code) => codes.set(email, code),
+    });
     const directory = await mkdtemp(
       path.join(os.tmpdir(), 'commonroom-hosted-'),
     );
@@ -100,27 +103,39 @@ test(
             email: 'x@example.com',
             password: 'a-long-password',
             displayName: 'X',
-            invite: 'fake',
+            ticket: 'fake',
           })
         ).status,
         403,
       );
       const ids = {};
       for (const name of ['owner', 'member', 'outsider']) {
+        const started = await request(name, 'signup-start', {
+          email: `${name}@example.com`,
+        });
+        const verified = await request(name, 'signup-verify', {
+          challenge: started.value.challenge,
+          code: codes.get(`${name}@example.com`),
+        });
+        assert.equal(verified.status, 200);
         assert.equal(
           (
             await request(name, 'signup', {
               email: `${name}@example.com`,
               password: 'a-long-password',
               displayName: name,
-              invite: name,
+              ticket: verified.value.ticket,
             })
           ).status,
           200,
         );
+        assert.equal(
+          (await request(name, 'accept', {invite: name})).status,
+          200,
+        );
         const bootstrap = await request(name, 'bootstrap');
         ids[name] = bootstrap.value.actor;
-        assert.equal(bootstrap.value.organizations.length, 1);
+        assert.equal(bootstrap.value.organizations.length, 2);
       }
       assert.equal(
         (
@@ -148,7 +163,9 @@ test(
         401,
       );
       const load = async name =>
-        (await request(name, 'bootstrap')).value.organizations[0].state;
+        (await request(name, 'bootstrap')).value.organizations.find(
+          item => item.id === org,
+        ).state;
       const commit = (name, before, after) =>
         request(name, `commit?organization=${org}`, {before, after});
       let before = await load('owner');

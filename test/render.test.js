@@ -116,3 +116,28 @@ test('hosted workspace renders account IDs as profiles with account controls', a
   assert.match(screens.hostedChat, /id="account-settings"/);
   assert.doesNotMatch(screens.hostedChat, /<strong>Alex Morgan/);
 });
+
+test('new account has an empty workspace and a shareable connection action', async () => {
+  const actor = 'new-user';
+  const data = {
+    actor,
+    activeId: 'personal',
+    connections: [],
+    profiles: {[actor]: {displayName: 'New User', color: 'default'}},
+    organizations: [
+      {
+        id: 'personal',
+        name: 'My workspace',
+        people: [actor],
+        state: {conversations: [], messages: [], events: []},
+      },
+    ],
+  };
+  const screens = await renderScreens(
+    new URL('../src/app.js', import.meta.url),
+    undefined,
+    data,
+  );
+  assert.match(screens.hostedConnections, /Share my connection link/);
+  assert.match(screens.hostedConnections, /0 connections/);
+});

@@ -224,3 +224,6 @@ body:has(.auth-shell){overflow:auto;height:auto;min-height:100dvh}
 .auth-shell .text-button{display:inline-block;margin-top:20px}
 .auth-shell>a.primary{display:inline-flex;text-decoration:none}
 @media(max-width:480px){.auth-shell{padding:24px;margin:3vh auto}}
+.connection-share{padding:0 30px}.connection-share p{font-size:12px}
+.auth-shell .text-button{margin-right:12px}.auth-shell input[autocomplete="one-time-code"]{font-size:24px;letter-spacing:8px}
+#connection-link{width:100%}
