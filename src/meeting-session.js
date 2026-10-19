@@ -9,7 +9,9 @@ export function registrationData(workspace, event, actor) {
       ),
   );
   return {
-    scheduledAt: new Date(`${event.date}T${event.time}`).getTime(),
+    scheduledAt: event.meetingStartsAt
+      ? Date.parse(event.meetingStartsAt)
+      : new Date(`${event.date}T${event.time}`).getTime(),
     type: groups.length ? 'group' : 'dm',
     moderators: [...new Set(groups.flatMap(chat => chat.moderators || []))],
     actor,
@@ -17,6 +19,9 @@ export function registrationData(workspace, event, actor) {
 }
 
 export async function registerMeeting(workspace, event, actor) {
+  if (globalThis.window?.commonroomServer) {
+    await window.commonroomServer.flush();
+  }
   const room = `${workspace.id}:${event.meetingId}`;
   const response = await fetch(
     `/api/calls/register?${new URLSearchParams({room})}`,
@@ -34,6 +39,30 @@ export async function registerMeeting(workspace, event, actor) {
 
 /** A copied guest link does not carry moderator credentials. */
 export async function prepareMeeting(room, memberLink) {
+  const config = await fetch('/api/call-config');
+  if (config.status !== 404 && !config.ok) {
+    const failure = await config.json();
+    throw new Error(failure.message || 'Calling unavailable.');
+  }
+  if (config.ok) {
+    const settings = await config.json();
+    if (settings.hosted) {
+      const response = await fetch(
+        `/api/calls/register?${new URLSearchParams({room})}`,
+        {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: '{}',
+        },
+      );
+      const meeting = await response.json();
+      if (!response.ok) {
+        throw new Error(meeting.message || 'Meeting access denied.');
+      }
+      window.commonroomIceServers = settings.iceServers;
+      return meeting;
+    }
+  }
   if (memberLink) {
     const saved = JSON.parse(
       localStorage.getItem('commonroom-organizations-v1') || 'null',

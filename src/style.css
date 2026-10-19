@@ -207,3 +207,20 @@ form .color-option input{position:absolute;opacity:0;width:100%;height:100%;marg
 .profile strong{display:block;max-width:145px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .profile small{max-width:145px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:600px){.topbar .breadcrumb{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.profile-edit-button{padding:6px 8px}}
+
+.auth-shell{max-width:460px;margin:7vh auto;padding:32px;border:1px solid var(--line);border-radius:18px;height:auto;width:100%}
+.auth-shell h1{font-size:26px}.auth-shell>p{line-height:1.6;color:var(--muted)}
+#auth-error,#account-error{color:#b34444;line-height:1.5}
+#invitation-result input{width:100%;padding:10px}
+#sync-status{font-size:10px;max-width:100px;color:var(--muted)}
+.topbar:has(#account-settings){gap:8px;flex-wrap:wrap;height:auto;min-height:64px;padding-top:8px;padding-bottom:8px}
+[hidden]{display:none!important}
+
+/* Public account pages remain usable on narrow screens. */
+body:has(.auth-shell){overflow:auto;height:auto;min-height:100dvh}
+#app:has(.auth-shell){display:block;height:auto;min-height:100dvh;padding:20px}
+.auth-shell{max-width:460px;width:100%;box-sizing:border-box}
+.auth-shell .brand{text-decoration:none;color:inherit;display:inline-block}
+.auth-shell .text-button{display:inline-block;margin-top:20px}
+.auth-shell>a.primary{display:inline-flex;text-decoration:none}
+@media(max-width:480px){.auth-shell{padding:24px;margin:3vh auto}}

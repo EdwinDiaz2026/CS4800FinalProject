@@ -25,6 +25,10 @@ export function normalizeProfile(value = {}) {
 }
 
 export function loadProfile(storage) {
+  const server = globalThis.window?.commonroomServer;
+  if (server) {
+    return server.data.profiles[server.data.actor];
+  }
   try {
     return normalizeProfile(JSON.parse(storage.getItem(PROFILE_KEY)));
   } catch {

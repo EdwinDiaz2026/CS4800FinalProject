@@ -57,3 +57,62 @@ test('custom profile renders safely while existing messages remain yours', async
   );
   assert.match(screens.personalCalendar, /&lt;Alex &amp; Co&gt;/);
 });
+
+test('hosted workspace renders account IDs as profiles with account controls', async () => {
+  const owner = '90f9feef-734f-4d7e-8efb-4d66f9be46ce';
+  const member = '3086e60c-f2c5-4f01-bef6-8555ab527174';
+  const group = 'e70b1b0e-188a-4618-a836-67543ec3b565';
+  const profile = {
+    displayName: 'Real Student',
+    title: 'Student',
+    bio: '',
+    color: 'default',
+    photo: '',
+  };
+  const data = {
+    activeId: 'hosted',
+    actor: owner,
+    profiles: {
+      [owner]: profile,
+      [member]: {...profile, displayName: 'Real Colleague'},
+    },
+    organizations: [
+      {
+        id: 'hosted',
+        name: 'Actual workspace',
+        people: [owner, member],
+        state: {
+          conversations: [
+            {
+              id: group,
+              name: 'Real team',
+              type: 'group',
+              members: [owner, member],
+              moderators: [owner],
+            },
+          ],
+          events: [],
+          messages: [
+            {
+              id: 'real-message',
+              conversation: group,
+              author: member,
+              text: 'Hello from another account',
+              time: '12:00',
+            },
+          ],
+        },
+      },
+    ],
+  };
+  const screens = await renderScreens(
+    new URL('../src/app.js', import.meta.url),
+    undefined,
+    data,
+  );
+  assert.match(screens.hostedChat, /Real Colleague/);
+  assert.match(screens.hostedChat, /Real Student/);
+  assert.match(screens.hostedChat, /Hello from another account/);
+  assert.match(screens.hostedChat, /id="account-settings"/);
+  assert.doesNotMatch(screens.hostedChat, /<strong>Alex Morgan/);
+});

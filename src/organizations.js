@@ -64,6 +64,9 @@ function workState() {
 }
 
 export function loadOrganizations(storage) {
+  if (globalThis.window?.commonroomServer) {
+    return window.commonroomServer.data;
+  }
   const saved = storage.getItem(ORGANIZATIONS_STORAGE_KEY);
   if (saved) {
     const data = JSON.parse(saved);
@@ -99,6 +102,9 @@ export function loadOrganizations(storage) {
   };
 }
 export function saveOrganizations(storage, data) {
+  if (globalThis.window?.commonroomServer) {
+    return window.commonroomServer.save(data);
+  }
   storage.setItem(ORGANIZATIONS_STORAGE_KEY, JSON.stringify(data));
 }
 export function selectOrganization(data, id) {

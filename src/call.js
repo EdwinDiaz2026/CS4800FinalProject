@@ -94,7 +94,9 @@ function createPeer(id, name) {
     return peers.get(id);
   }
   // Host candidates support the local demo. Deployment needs STUN/TURN.
-  const connection = new RTCPeerConnection();
+  const connection = new RTCPeerConnection({
+    iceServers: window.commonroomIceServers || [],
+  });
   const tile = document.createElement('article');
   tile.className = 'call-tile';
   const video = document.createElement('video');

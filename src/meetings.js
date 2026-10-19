@@ -34,14 +34,18 @@ export function meetingsFor(state, conversationId, actor) {
 }
 
 export function meetingTime(event) {
-  return new Date(`${event.date}T${event.time}`).toLocaleString('en-US', {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+  const label = new Date(`${event.date}T${event.time}`).toLocaleString(
+    'en-US',
+    {
+      weekday: 'long',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    },
+  );
+  return event.timeZone ? `${label} (${event.timeZone})` : label;
 }
 
 export function meetingUrl(organizationId, event, name) {

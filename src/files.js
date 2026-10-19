@@ -89,6 +89,36 @@ function database() {
 const key = (organizationId, conversation, id) =>
   JSON.stringify([organizationId, conversation, id]);
 export async function storeFiles(organizationId, conversation, files) {
+  const server = globalThis.window?.commonroomServer;
+  if (server) {
+    validateFiles(files);
+    const uploaded = [];
+    try {
+      for (const file of files) {
+        if (file.size > 10 * 1024 * 1024) {
+          throw new Error('Each file must be 10 MB or smaller for this pilot.');
+        }
+        const params = new URLSearchParams({
+          organization: organizationId,
+          conversation,
+          name: file.name,
+        });
+        uploaded.push(
+          await server.request(`file?${params}`, {
+            method: 'POST',
+            body: file,
+            headers: {'Content-Type': file.type || 'application/octet-stream'},
+          }),
+        );
+      }
+      return uploaded;
+    } catch (error) {
+      await discardFiles(organizationId, conversation, uploaded).catch(
+        () => {},
+      );
+      throw error;
+    }
+  }
   validateFiles(files);
   const databaseConnection = await database();
   const attachments = files.map(file => ({
@@ -113,6 +143,18 @@ export async function storeFiles(organizationId, conversation, files) {
   return attachments;
 }
 export async function readFile(organizationId, conversation, id) {
+  if (globalThis.window?.commonroomServer) {
+    const params = new URLSearchParams({
+      organization: organizationId,
+      conversation,
+      id,
+    });
+    const response = await fetch(`/api/live/file?${params}`);
+    if (!response.ok) {
+      throw new Error('File access denied or file no longer available.');
+    }
+    return response.blob();
+  }
   const databaseConnection = await database();
   return new Promise((resolve, reject) => {
     const request = databaseConnection
@@ -124,6 +166,25 @@ export async function readFile(organizationId, conversation, id) {
   });
 }
 export async function discardFiles(organizationId, conversation, attachments) {
+  const server = globalThis.window?.commonroomServer;
+  if (server) {
+    await server.flush();
+    for (const file of attachments) {
+      const params = new URLSearchParams({
+        organization: organizationId,
+        conversation,
+        id: file.id,
+      });
+      try {
+        await server.request(`file?${params}`, {method: 'DELETE'});
+      } catch (error) {
+        if (error.status !== 404) {
+          throw error;
+        }
+      }
+    }
+    return;
+  }
   const databaseConnection = await database();
   return new Promise((resolve, reject) => {
     const transaction = databaseConnection.transaction('files', 'readwrite');

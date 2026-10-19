@@ -1,19 +1,23 @@
 # Commonroom
 
-A local communication and planning prototype for a software engineering final project.
+A communication and planning app with a local demo and an invitation-only hosted pilot.
 
-## Run
+For real accounts and deployment, see [DEPLOYMENT.md](DEPLOYMENT.md). `npm start` runs the PostgreSQL-backed server; `npm run demo` keeps the original local prototype.
+
+## Run the local demo
 
 Requires Node.js 20 or newer. Install the pinned PDF renderer dependency with `npm install` before the first run.
 
 ```sh
 npm install
-npm start
+npm run demo
 ```
 
 Open http://127.0.0.1:3000. Run `npm test` for the data behavior tests.
 
-## Features
+## Local demo features
+
+The sections below describe the original demo. Hosted accounts, shared storage, authentication, and launch requirements are documented in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 - Create group conversations and direct messages with demo contacts.
 - Send and search messages as Alex Morgan.
@@ -113,3 +117,9 @@ Group moderators can open an event and choose **Delete event**, then confirm. Th
 Use **Profile** in the top bar (also available on small screens) to edit your display name, role/title, bio, avatar color, and optional profile photo. A live preview updates as you type. JPG, PNG, and WebP uploads up to 5 MB are cropped to a square and resized to a 192-pixel thumbnail; Remove photo returns to initials. Cancel discards changes. Save persists the profile under `commonroom-profile-v1` in this browser, across organizations.
 
 Your display name and avatar appear on your existing and new messages; names also update in calendar ownership labels, member lists, file sender labels, and the default meeting display name. The saved demo identity stays unchanged, so editing your name or title does not change ownership, group membership, or moderator rights. Profiles and photos remain local and are not uploaded or synchronized with other users. Automated tests cover persistence, validation, escaping, and identity preservation; photo cropping and the editor layout still need live browser verification.
+
+Public onboarding: `/` (also `/welcome`) introduces Commonroom and its features.
+`/signup` and `/login` are separate account pages; `/app` opens the workspace.
+The local demo serves its workspace at `/app` without accounts. Run the hosted
+server described in DEPLOYMENT.md for invitation-based registration and sign-in.
+Existing `/?invite=...` invitation links continue to work.

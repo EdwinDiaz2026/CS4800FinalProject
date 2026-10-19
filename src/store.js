@@ -112,7 +112,7 @@ export function calendarAddStatus(state, messageId, actor = people[0]) {
   const scope =
     chat.type === 'group'
       ? chat.id
-      : actor === people[0]
+      : actor === (globalThis.window?.commonroomServer?.data.actor || people[0])
         ? 'personal'
         : `personal:${actor}`;
   const sourceEventId = event.sourceEventId || event.id;
@@ -163,6 +163,9 @@ export function addSharedEvent(state, messageId, actor = people[0]) {
     scope: status.scope,
     sourceEventId: status.sourceEventId,
     meetingId: source.meetingId,
+    ...(source.timeZone
+      ? {timeZone: source.timeZone, meetingStartsAt: source.meetingStartsAt}
+      : {}),
     sharedBy: message.author,
     addedBy: actor,
   };

@@ -135,7 +135,7 @@ function renderGroupLinks() {
         `${selected === candidateConversation.id && page === 'messages' ? 'selected' : ''}`,
         `" data-conversation="${candidateConversation.id}`,
         `"><span class="group-list-icon">${groupIcon()}</span>`,
-        `${escapeHtml(candidateConversation.name)}</button>`,
+        `${escapeHtml(displayName(candidateConversation.name))}</button>`,
       ].join(''),
     )
     .join('');
@@ -150,7 +150,7 @@ function renderDirectMessageLinks() {
         `${selected === candidateConversation.id && page === 'messages' ? 'selected' : ''}`,
         `" data-conversation="${candidateConversation.id}">`,
         `${avatar(candidateConversation.name, true)}`,
-        `${escapeHtml(candidateConversation.name)}</button>`,
+        `${escapeHtml(displayName(candidateConversation.name))}</button>`,
       ].join(''),
     )
     .join('');
@@ -235,8 +235,8 @@ function renderMainContent(conversation) {
       ].join('')
       : [
         '<section class="chat-heading"><div class="group-icon">',
-          `${conversation.type === 'group' ? groupIcon() : initials(conversation.name)}`,
-          `</div><div><h1>${escapeHtml(conversation.name)}</h1><p>`,
+          `${conversation.type === 'group' ? groupIcon() : initials(displayName(conversation.name))}`,
+          `</div><div><h1>${escapeHtml(displayName(conversation.name))}</h1><p>`,
           `${escapeHtml(conversation.description || 'A little space for a focused conversation.')}`,
           '</p></div><button class="members" id="members" title="View ',
           'members">',
@@ -270,8 +270,8 @@ function renderConnectionList() {
       );
       return [
         '<article class="connection-row" role="listitem" data-person="',
-        `${escapeHtml(name.toLowerCase())}">${avatar(name)}`,
-        `<div class="connection-info"><h2>${escapeHtml(name)}</h2><p>`,
+        `${escapeHtml(displayName(name).toLowerCase())}">${avatar(name)}`,
+        `<div class="connection-info"><h2>${escapeHtml(displayName(name))}</h2><p>`,
         `${groups.length} shared `,
         `${groups.length === 1 ? 'group' : 'groups'}`,
         '</p><div class="connection-groups">',
@@ -352,7 +352,7 @@ function renderMemberOptions(type) {
         '<label class="check"><input type="',
         `${type === 'group' ? 'checkbox' : 'radio'}" name="member" value="`,
         `${escapeHtml(p)}" ${type === 'dm' ? 'required' : ''} `,
-        `${index === 0 ? 'checked' : ''}>${escapeHtml(p)}</label>`,
+        `${index === 0 ? 'checked' : ''}>${escapeHtml(displayName(p))}</label>`,
       ].join(''),
     )
     .join('');
@@ -362,7 +362,7 @@ function renderMobileConversationLinks() {
   return state.conversations
     .map(
       conversation =>
-        `<button class="conversation" data-mobile-id="${conversation.id}">${conversation.type === 'group' ? groupIcon() : '↗'} ${escapeHtml(conversation.name)}</button>`,
+        `<button class="conversation" data-mobile-id="${conversation.id}">${conversation.type === 'group' ? groupIcon() : '↗'} ${escapeHtml(displayName(conversation.name))}</button>`,
     )
     .join('');
 }
@@ -386,7 +386,10 @@ const initials = value =>
     .map(word => word[0])
     .slice(0, 2)
     .join('');
-const displayName = name => (name === people[0] ? profile.displayName : name);
+const displayName = name =>
+  name === people[0]
+    ? profile.displayName
+    : window.commonroomServer?.data.profiles[name]?.displayName || name;
 
 function profileAvatar(value, small = false) {
   const colorClass =
@@ -402,7 +405,11 @@ function avatar(name, small = false) {
   if (name === people[0]) {
     return profileAvatar(profile, small);
   }
-  return `<span class="avatar ${small ? 'small' : ''} color${people.indexOf(name) % 4}">${escapeHtml(initials(name))}</span>`;
+  const memberProfile = window.commonroomServer?.data.profiles[name];
+  if (memberProfile) {
+    return profileAvatar(memberProfile, small);
+  }
+  return `<span class="avatar ${small ? 'small' : ''} color${people.indexOf(name) % 4}">${escapeHtml(initials(displayName(name)))}</span>`;
 }
 
 const currentConversation = () =>
@@ -529,7 +536,7 @@ function filesPage(conversation) {
   return [
     '<section class="files-page"><div ',
     'class="calendar-toolbar"><div><h2>Shared files</h2><p>Everything ',
-    `shared in ${escapeHtml(conversation.name)}`,
+    `shared in ${escapeHtml(displayName(conversation.name))}`,
     ', together.</p></div><button class="primary" id="upload-files">+ ',
     'Share files</button></div><div class="files-content"><label ',
     'class="connections-search">Search files<input type="search" ',
@@ -926,7 +933,7 @@ function sharedEventCard(message) {
   if (!event) {
     return '<p class="muted">This shared event is no longer available.</p>';
   }
-  const status = calendarAddStatus(state, message.id);
+  const status = calendarAddStatus(state, message.id, people[0]);
   return [
     `<div class="shared-event">${eventCard(event)}`,
     '<div class="shared-event-actions">',
@@ -1000,9 +1007,14 @@ function render() {
     'class="theme-control"><span>Theme</span><select ',
     'id="theme-select" aria-label="Theme" title="System follows your ',
     `device’s appearance">${renderThemeOptions()}`,
-    `</select></label><button class="profile-edit-button secondary" id="edit-profile" aria-haspopup="dialog">Profile</button></header>${renderMainContent(conversation)}`,
+    `</select></label><button class="profile-edit-button secondary" id="edit-profile" aria-haspopup="dialog">Profile</button>${window.commonroomServer ? '<button class="secondary" id="account-settings">Account</button><small id="sync-status" role="status">Connected</small>' : ''}</header>${renderMainContent(conversation)}`,
     '</main>',
   ].join('');
+  if (window.commonroomServer) {
+    document
+      .querySelectorAll('.local-badge,.demo-note,.connections-note')
+      .forEach(item => (item.hidden = true));
+  }
   bind();
 }
 
@@ -1061,7 +1073,7 @@ function chat(conversation) {
         (
           message.text +
           ' ' +
-          message.author +
+          displayName(message.author) +
           ' ' +
           (message.attachments || []).map(file => file.name).join(' ') +
           ' ' +
@@ -1086,7 +1098,7 @@ function chat(conversation) {
     `your messages</span></div>${renderMessageList(messages)}`,
     '</div><form id="composer"><textarea id="message" ',
     'aria-label="Message" placeholder="Message ',
-    `${escapeHtml(conversation.name)}`,
+    `${escapeHtml(displayName(conversation.name))}`,
     '…" rows="2" required></textarea><div ',
     'class="composer-footer"><button type="button" id="attach-files" ',
     'class="subtle">＋ File</button><button type="button" ',
@@ -1171,7 +1183,7 @@ function sharePicker(eventId) {
       'id="share-form"><label>Event<select name="event">',
       `${state.events.map(event => `<option value="${event.id}" ${event.id === eventId ? 'selected' : ''}>${escapeHtml(event.title)} · ${dateLabel(event.date)}</option>`).join('')}`,
       '</select></label><label>Share with<select name="conversation">',
-      `${state.conversations.map(conversation => `<option value="${conversation.id}" ${conversation.id === selected ? 'selected' : ''}>${escapeHtml(conversation.name)}</option>`).join('')}`,
+      `${state.conversations.map(conversation => `<option value="${conversation.id}" ${conversation.id === selected ? 'selected' : ''}>${escapeHtml(displayName(conversation.name))}</option>`).join('')}`,
       '</select></label><label class="check share-permission"><input ',
       'type="checkbox" name="allowCalendarAdd">Allow adding to another ',
       'calendar</label><p class="muted">If enabled, group moderators ',
@@ -1185,6 +1197,7 @@ function sharePicker(eventId) {
     event.preventDefault();
     const formData = new FormData(event.target);
     shareEvent(state, formData.get('event'), formData.get('conversation'), {
+      author: people[0],
       allowCalendarAdd: formData.has('allowCalendarAdd'),
     });
     selected = formData.get('conversation');
@@ -1242,6 +1255,14 @@ function addEvent(scheduleMeeting = false) {
       title: file.title.trim(),
       scope,
       meetingId: file.isMeeting ? crypto.randomUUID() : undefined,
+      ...(window.commonroomServer && file.isMeeting
+        ? {
+          meetingStartsAt: new Date(
+              `${file.date}T${file.time}`,
+          ).toISOString(),
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        }
+        : {}),
       meetingConversation: file.isMeeting
         ? file.meetingConversation
         : undefined,
@@ -1312,6 +1333,9 @@ function newConversation(type) {
 
 function bind() {
   query('#edit-profile').onclick = editProfile;
+  if (window.commonroomServer) {
+    query('#account-settings').onclick = window.commonroomServer.accountDialog;
+  }
   bindMeetingStatus();
   bindDeleteFile();
   bindExpandFile();
@@ -1404,7 +1428,7 @@ function bindAddShared() {
     button =>
       (button.onclick = () => {
         try {
-          addSharedEvent(state, button.dataset.addShared);
+          addSharedEvent(state, button.dataset.addShared, people[0]);
           persist();
           const scroll = query('#message-list').scrollTop;
           render();
@@ -1872,13 +1896,15 @@ function editProfile() {
     updatePreview();
   };
   query('#cancel-profile').onclick = () => query('#dialog').close();
-  form.onsubmit = event => {
+  form.onsubmit = async event => {
     event.preventDefault();
     if (save.disabled) {
       return;
     }
     try {
-      profile = saveProfile(localStorage, draft());
+      profile = window.commonroomServer
+        ? await window.commonroomServer.saveProfile(draft())
+        : saveProfile(localStorage, draft());
     } catch (problem) {
       error.textContent =
         problem.message === 'Enter a display name.'
@@ -1891,4 +1917,32 @@ function editProfile() {
     toast('Profile updated');
   };
   updatePreview();
+}
+
+if (window.commonroomServer) {
+  window.commonroomServer.onRefresh = data => {
+    if (document.querySelector('dialog[open]')) {
+      return;
+    }
+    const activeId = organization.id;
+    Object.assign(organizations, data);
+    organization = selectOrganization(
+      organizations,
+      organizations.organizations.some(item => item.id === activeId)
+        ? activeId
+        : data.activeId,
+    );
+    state = organization.state;
+    people = organization.people;
+    profile = data.profiles[data.actor];
+    if (!state.conversations.some(item => item.id === selected)) {
+      selected = state.conversations[0]?.id;
+      page = 'connections';
+    }
+    const focused = document.activeElement;
+    if (focused?.matches('input,textarea,select')) {
+      return;
+    }
+    render();
+  };
 }

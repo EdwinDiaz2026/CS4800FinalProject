@@ -27,10 +27,11 @@ class FixedDate extends Date {
   }
 }
 
-export async function renderScreens(sourcePath, profileValue) {
+export async function renderScreens(sourcePath, profileValue, hostedData) {
   const source = await readFile(sourcePath, 'utf8');
   const app = {innerHTML: ''};
-  const organizations = workspaces.loadOrganizations({getItem: () => null});
+  const organizations =
+    hostedData || workspaces.loadOrganizations({getItem: () => null});
   for (const workspace of organizations.organizations) {
     workspace.state.events.forEach((event, index) => {
       event.date = `2026-10-${15 + index}`;
@@ -62,11 +63,19 @@ export async function renderScreens(sourcePath, profileValue) {
     ...store,
     ...workspaces,
     loadOrganizations: () => organizations,
+    ...(hostedData
+      ? {loadProfile: () => hostedData.profiles[hostedData.actor]}
+      : {}),
     saveOrganizations: () => {},
     renderPdfPreview: () => {},
     clearPdfPreviews: () => {},
-    document: {querySelector: () => app},
-    window: {commonroomTheme: {preference: 'system'}},
+    document: {querySelector: () => app, querySelectorAll: () => []},
+    window: {
+      commonroomTheme: {preference: 'system'},
+      ...(hostedData
+        ? {commonroomServer: {data: hostedData, save: () => {}}}
+        : {}),
+    },
     localStorage: {
       getItem: () => (profileValue ? JSON.stringify(profileValue) : null),
     },
@@ -84,7 +93,13 @@ export async function renderScreens(sourcePath, profileValue) {
   vm.runInContext(executable + '\nfunction bind() {}', context);
   const result = {};
 
-  for (const [name, setup] of Object.entries(SCENARIOS)) {
+  const scenarios = hostedData
+    ? {
+      hostedConnections: "page = 'connections';",
+      hostedChat: `page = 'messages'; selected = '${organizations.organizations[0].state.conversations[0].id}'; tab = 'chat';`,
+    }
+    : SCENARIOS;
+  for (const [name, setup] of Object.entries(scenarios)) {
     vm.runInContext("search = '';" + setup + 'render();', context);
     result[name] = app.innerHTML;
   }

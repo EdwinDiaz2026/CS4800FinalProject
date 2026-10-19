@@ -1,0 +1,226 @@
+const app = document.querySelector('#app');
+const invite = new URLSearchParams(location.search).get('invite');
+export async function request(path, options = {}) {
+  const response = await fetch(`/api/live/${path}`, {
+    ...options,
+    headers: {
+      ...(options.body && typeof options.body === 'string'
+        ? {'Content-Type': 'application/json'}
+        : {}),
+      ...options.headers,
+    },
+  });
+  if (response.status === 404) {
+    throw Object.assign(new Error('Accounts require the hosted server.'), {
+      status: 404,
+    });
+  }
+  const data = await response.json();
+  if (!response.ok) {
+    throw Object.assign(new Error(data.message), {status: response.status});
+  }
+  return data;
+}
+const escape = value =>
+  String(value ?? '').replace(
+    /[&<>"']/g,
+    char =>
+      ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[
+        char
+      ],
+  );
+let snapshot;
+let queue = Promise.resolve();
+let pending = 0;
+
+async function refresh() {
+  if (pending || document.querySelector('dialog[open]')) {
+    return;
+  }
+  const data = await request('bootstrap');
+  if (pending) {
+    return;
+  }
+  snapshot = structuredClone(data);
+  window.commonroomServer.data = data;
+  window.commonroomServer.onRefresh?.(data);
+}
+
+function save(data) {
+  const previous = snapshot;
+  const next = structuredClone(data);
+  snapshot = next;
+  const changed = next.organizations.filter(
+    org =>
+      JSON.stringify(org.state) !==
+      JSON.stringify(
+        previous.organizations.find(item => item.id === org.id)?.state,
+      ),
+  );
+  if (!changed.length) {
+    return queue;
+  }
+  pending++;
+  document.querySelector('#sync-status')?.replaceChildren('Saving…');
+  queue = queue
+    .then(async () => {
+      for (const org of changed) {
+        await request(`commit?organization=${org.id}`, {
+          method: 'POST',
+          body: JSON.stringify({
+            before: previous.organizations.find(item => item.id === org.id)
+              .state,
+            after: org.state,
+          }),
+        });
+      }
+    })
+    .catch(error => {
+      window.alert(
+        `Changes could not be saved: ${error.message}\nThe workspace will reload to show saved data.`,
+      );
+      location.reload();
+      throw error;
+    })
+    .finally(() => {
+      pending--;
+      document
+        .querySelector('#sync-status')
+        ?.replaceChildren(pending ? 'Saving…' : 'Saved');
+      if (!pending) {
+        void refresh().catch(() => {});
+      }
+    });
+  void queue.catch(() => {});
+  return queue;
+}
+
+function accountDialog() {
+  const dialog = document.querySelector('#dialog');
+  dialog.innerHTML = `<div class="dialog-title"><h2>Account & organizations</h2><button id="account-close" class="icon-button" aria-label="Close">×</button></div>
+    <form id="invite-user"><label>Invite to an organization<select name="organization">${window.commonroomServer.data.organizations
+      .filter(org => org.role === 'owner')
+      .map(org => `<option value="${org.id}">${escape(org.name)}</option>`)
+      .join(
+        '',
+      )}</select></label><label>Email<input type="email" name="email" required></label><button class="primary">Create invitation</button></form>
+    <p id="invitation-result" role="status"></p>
+    <form id="create-organization"><label>New organization name<input name="name" required maxlength="80"></label><button class="secondary">Create organization</button></form>
+    <form id="accept-invitation"><label>Invitation code<input name="invite" required></label><button class="secondary">Join organization</button></form>
+    <p class="muted">Share invitation links directly with the intended recipient. For password recovery, contact the deployment administrator.</p>
+    <form id="change-password"><label>Current password<input type="password" name="currentPassword" required autocomplete="current-password"></label><label>New password<input type="password" name="newPassword" minlength="12" maxlength="128" required autocomplete="new-password"></label><button class="secondary">Change password</button></form><p id="account-error" role="alert"></p><button id="logout" class="primary">Sign out</button>`;
+  dialog.showModal();
+  document.querySelector('#account-close').onclick = () => dialog.close();
+  for (const [id, endpoint] of [
+    ['invite-user', 'invite'],
+    ['create-organization', 'organization'],
+    ['accept-invitation', 'accept'],
+    ['change-password', 'password'],
+  ]) {
+    document.getElementById(id).onsubmit = async event => {
+      event.preventDefault();
+      const values = Object.fromEntries(new FormData(event.target));
+      try {
+        const result = await request(
+          endpoint +
+            (values.organization ? `?organization=${values.organization}` : ''),
+          {method: 'POST', body: JSON.stringify(values)},
+        );
+        if (result.link) {
+          const output = document.querySelector('#invitation-result');
+          output.textContent = 'Invitation link (expires in 7 days): ';
+          const input = document.createElement('input');
+          input.readOnly = true;
+          input.value = result.link;
+          output.append(input);
+          input.select();
+        } else {
+          location.href = '/app';
+        }
+      } catch (error) {
+        document.querySelector('#account-error').textContent = error.message;
+      }
+    };
+  }
+  document.querySelector('#logout').onclick = async () => {
+    await request('logout', {method: 'POST'});
+    location.href = '/';
+  };
+}
+
+function authForm(
+  signup = location.pathname !== '/login' &&
+    (location.pathname === '/signup' || Boolean(invite)),
+) {
+  document.title = `${signup ? 'Create account' : 'Sign in'} — Commonroom`;
+  const query = invite ? `?${new URLSearchParams({invite})}` : '';
+  app.innerHTML = `<main class="auth-shell"><a href="/" class="brand">commonroom<span class="brand-dot">.</span></a><h1>${signup ? 'Create your account' : 'Welcome back'}</h1>
+    <p>One place for your conversations, calendars, and team.</p><form id="auth-form">
+    ${signup ? '<label>Display name<input name="displayName" required maxlength="60" autocomplete="name"></label>' : ''}
+    <label>Email<input type="email" name="email" required autocomplete="username"></label>
+    <label>Password<input type="password" name="password" required minlength="12" maxlength="128" autocomplete="${signup ? 'new-password' : 'current-password'}"></label>
+    ${signup ? `<label>Invitation code<input name="invite" required value="${escape(invite || '')}" autocomplete="off"></label>` : ''}
+    <p id="auth-error" role="alert"></p><button class="primary">${signup ? 'Create account' : 'Sign in'}</button></form>
+    <a href="${signup ? '/login' : '/signup'}${escape(query)}" class="text-button">${signup ? 'Already have an account? Sign in' : 'Have an invitation? Create an account'}</a>
+    <p class="muted">Invitation-only pilot. Contact your administrator for an invitation or password recovery.</p></main>`;
+  document.querySelector('#auth-form').onsubmit = async event => {
+    event.preventDefault();
+    const button = event.target.querySelector('button');
+    button.disabled = true;
+    try {
+      await request(signup ? 'signup' : 'login', {
+        method: 'POST',
+        body: JSON.stringify(Object.fromEntries(new FormData(event.target))),
+      });
+      if (!signup && invite) {
+        await request('accept', {
+          method: 'POST',
+          body: JSON.stringify({invite}),
+        });
+      }
+      location.href = '/app';
+    } catch (error) {
+      document.querySelector('#auth-error').textContent = error.message;
+      button.disabled = false;
+    }
+  };
+}
+
+try {
+  const data = await request('bootstrap');
+  if (invite) {
+    await request('accept', {method: 'POST', body: JSON.stringify({invite})});
+    location.href = '/app';
+  }
+  snapshot = structuredClone(data);
+  window.commonroomServer = {
+    data,
+    save,
+    request,
+    accountDialog,
+    flush: () => queue,
+    saveProfile: profile =>
+      request('profile', {method: 'POST', body: JSON.stringify(profile)}),
+  };
+  await import('./app.js');
+  setInterval(() => {
+    void refresh().catch(error => {
+      const label = document.querySelector('#sync-status');
+      if (label) {
+        label.textContent =
+          error.status === 401
+            ? 'Session expired — reload to sign in'
+            : 'Offline — reconnect to sync';
+      }
+    });
+  }, 5000);
+} catch (error) {
+  if (error.status === 401) {
+    authForm();
+  } else if (error.status === 404) {
+    app.innerHTML =
+      '<main class="auth-shell"><a class="brand" href="/">commonroom.</a><h1>Explore the local demo</h1><p>Account creation and sign-in are available when running the hosted server. This local demo lets you explore the workspace without an account.</p><a class="primary" href="/app">Open demo workspace</a><p><a href="/">Back to welcome</a></p></main>';
+  } else {
+    app.textContent = `Unable to load the workspace: ${error.message}. Please reload.`;
+  }
+}

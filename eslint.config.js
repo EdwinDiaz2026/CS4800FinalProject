@@ -5,7 +5,14 @@ export default [
     ignores: ['node_modules/**'],
   },
   {
-    files: ['src/**/*.js', 'server/**/*.js', 'test/**/*.js', '*.js', '*.mjs'],
+    files: [
+      'src/**/*.js',
+      'server/**/*.js',
+      'server/**/*.mjs',
+      'test/**/*.js',
+      '*.js',
+      '*.mjs',
+    ],
     plugins: {'@stylistic': stylistic},
     languageOptions: {ecmaVersion: 'latest', sourceType: 'module'},
     rules: {

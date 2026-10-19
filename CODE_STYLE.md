@@ -34,3 +34,8 @@ The shared ESLint and Prettier configuration defines the enforceable baseline. D
 ## Regression coverage
 
 The rendering regression fixture contains SHA-256 hashes of the pre-refactor markup. It covers connections, group chat, direct messages, personal and group calendars, file cards, and an empty search. It checks exact generated markup using fixed dates and escaped file names, without a browser, allowing only the intentionally added Meetings tab. Meeting views have separate content assertions. It does not replace browser interaction tests. Update those fixtures only for intentional UI changes, after inspecting the change.
+
+
+## Hosted application
+
+The same conventions apply to `server/production`, the hosted browser adapter, and production integration tests. `npm test` includes an embedded PostgreSQL-engine test and HTTP integration checks; it needs permission to bind loopback sockets. See `DEPLOYMENT.md` for container and real-browser acceptance checks that are separate from the automated suite.

@@ -17,7 +17,14 @@ const CONTENT_TYPES = {
 
 function resolveRequestFile(requestUrl) {
   const url = new URL(requestUrl, 'http://localhost');
-  const pathname = url.pathname === '/' ? '/index.html' : url.pathname;
+  const pages = {
+    '/': '/welcome.html',
+    '/welcome': '/welcome.html',
+    '/signup': '/hosted.html',
+    '/login': '/hosted.html',
+    '/app': '/index.html',
+  };
+  const pathname = pages[url.pathname] || url.pathname;
 
   return path.resolve(ROOT_DIRECTORY, '.' + decodeURIComponent(pathname));
 }
