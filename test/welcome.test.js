@@ -27,11 +27,11 @@ async function renderAuth(pathname, search = '', status = 401) {
   return app.innerHTML;
 }
 
-test('signup begins with email verification and retains organization invitations', async () => {
+test('signup asks for account details without requiring an invitation or code', async () => {
   const html = await renderAuth('/signup', '?invite=test-code');
   assert.match(html, /Create your account/);
-  assert.match(html, /Send verification code/);
-  assert.doesNotMatch(html, /name="invite"|name="password"/);
+  assert.match(html, /name="password"/);
+  assert.doesNotMatch(html, /name="invite"|name="code"/);
   assert.match(html, /href="\/login\?invite=test-code"/);
 });
 
@@ -76,7 +76,7 @@ test('connection links survive navigation between signup and login', async () =>
   );
 });
 
-test('signup UI gates profile creation behind successful email verification', async () => {
+test('signup submits account details directly and preserves connection links', async () => {
   const app = {innerHTML: ''};
   const nodes = new Map();
   const requests = [];
@@ -110,12 +110,7 @@ test('signup UI gates profile creation behind successful email verification', as
       return {
         ok: true,
         status: 200,
-        json: async () =>
-          url.endsWith('signup-start')
-            ? {challenge: 'challenge'}
-            : url.endsWith('signup-verify')
-              ? {ticket: 'verified-ticket', email: 'new@example.com'}
-              : {ok: true},
+        json: async () => ({ok: true}),
       };
     },
   });
@@ -125,13 +120,15 @@ test('signup UI gates profile creation behind successful email verification', as
     form.values = values;
     await form.onsubmit({preventDefault() {}, target: form});
   };
-  assert.doesNotMatch(app.innerHTML, /name="password"/);
-  await submit({email: 'new@example.com'});
-  assert.match(app.innerHTML, /name="code"/);
-  assert.doesNotMatch(app.innerHTML, /name="password"/);
-  await submit({code: '123456'});
   assert.match(app.innerHTML, /name="password"/);
-  await submit({displayName: 'New User', password: 'long-enough-password'});
-  assert.equal(requests.at(-1).body.ticket, 'verified-ticket');
+  assert.doesNotMatch(app.innerHTML, /name="code"|name="invite"/);
+  await submit({
+    email: 'new@example.com',
+    displayName: 'New User',
+    password: 'long-enough-password',
+  });
+  assert.equal(requests.at(-1).url, '/api/live/signup');
+  assert.equal(requests.at(-1).body.email, 'new@example.com');
+  assert.equal(requests.length, 2);
   assert.equal(location.href, '/app?connect=friend');
 });

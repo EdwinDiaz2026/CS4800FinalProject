@@ -1,4 +1,3 @@
-import {createVerification, emailAddress} from './verification.js';
 import {connectionList, connectionLink, connectAccount} from './connections.js';
 import {randomUUID} from 'node:crypto';
 import {
@@ -11,18 +10,14 @@ import {
   body,
   text,
   uuid,
+  emailAddress,
 } from './security.js';
 import {transaction} from './database.js';
 import {visibleState, applyChanges} from './state.js';
 import {normalizeProfile} from '../../src/profile.js';
 import {fileKind} from '../../src/files.js';
 
-export function createApi(
-  database,
-  origin,
-  {serverless = false, sendEmail} = {},
-) {
-  const verification = createVerification(database, sendEmail);
+export function createApi(database, origin, {serverless = false} = {}) {
   const secure = new URL(origin).protocol === 'https:';
   const cookieName = secure ? '__Host-commonroom' : 'commonroom';
   const attempts = new Map();
@@ -142,10 +137,7 @@ export function createApi(
         reply(response, 200, {ok: true});
         return true;
       }
-      if (
-        ['login', 'signup', 'signup-start', 'signup-verify'].includes(route) &&
-        request.method === 'POST'
-      ) {
+      if (['login', 'signup'].includes(route) && request.method === 'POST') {
         if (serverless) {
           const key = digest(
             String(
@@ -183,18 +175,6 @@ export function createApi(
           }
         }
         const data = await json(request);
-        if (route === 'signup-start') {
-          reply(response, 200, await verification.start(data.email));
-          return true;
-        }
-        if (route === 'signup-verify') {
-          reply(
-            response,
-            200,
-            await verification.verify(data.challenge, data.code),
-          );
-          return true;
-        }
         const email = emailAddress(data.email);
         let user;
         if (route === 'login') {
@@ -215,13 +195,6 @@ export function createApi(
         } else {
           const password = await passwordHash(data.password);
           user = await transaction(database, async client => {
-            const verified = await client.query(
-              'SELECT * FROM signup_codes WHERE email=$1 AND ticket_hash=$2 AND verified=true AND expires_at>$3 FOR UPDATE',
-              [email, digest(text(data.ticket, 100, true)), Date.now()],
-            );
-            if (!verified.rows[0]) {
-              fail(403, 'Verify your email before creating an account.');
-            }
             const id = randomUUID();
             const profile = normalizeProfile({
               displayName: text(data.displayName, 60, true),
@@ -240,9 +213,6 @@ export function createApi(
               "INSERT INTO memberships VALUES($1,$2,'owner')",
               [workspaceId, id],
             );
-            await client.query('DELETE FROM signup_codes WHERE email=$1', [
-              email,
-            ]);
             return id;
           });
         }

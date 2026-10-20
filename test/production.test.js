@@ -51,10 +51,7 @@ test(
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const origin = `http://127.0.0.1:${server.address().port}`;
-    const codes = new Map();
-    const api = createApi(database, origin, {
-      sendEmail: async (email, code) => codes.set(email, code),
-    });
+    const api = createApi(database, origin);
     const directory = await mkdtemp(
       path.join(os.tmpdir(), 'commonroom-hosted-'),
     );
@@ -97,34 +94,14 @@ test(
 
     try {
       assert.equal((await request('none', 'bootstrap')).status, 401);
-      assert.equal(
-        (
-          await request('none', 'signup', {
-            email: 'x@example.com',
-            password: 'a-long-password',
-            displayName: 'X',
-            ticket: 'fake',
-          })
-        ).status,
-        403,
-      );
       const ids = {};
       for (const name of ['owner', 'member', 'outsider']) {
-        const started = await request(name, 'signup-start', {
-          email: `${name}@example.com`,
-        });
-        const verified = await request(name, 'signup-verify', {
-          challenge: started.value.challenge,
-          code: codes.get(`${name}@example.com`),
-        });
-        assert.equal(verified.status, 200);
         assert.equal(
           (
             await request(name, 'signup', {
               email: `${name}@example.com`,
               password: 'a-long-password',
               displayName: name,
-              ticket: verified.value.ticket,
             })
           ).status,
           200,

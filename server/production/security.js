@@ -70,3 +70,11 @@ export function text(value, max, required = false) {
   }
   return value.trim();
 }
+
+export function emailAddress(value) {
+  const email = text(value, 254, true).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    fail(400, 'Enter a valid email address.');
+  }
+  return email;
+}

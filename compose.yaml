@@ -8,8 +8,6 @@ services:
       DATA_DIR: /data
       TURN_URLS: ${TURN_URLS:-}
       TURN_SECRET: ${TURN_SECRET:-}
-      RESEND_API_KEY: ${RESEND_API_KEY:-}
-      EMAIL_FROM: ${EMAIL_FROM:-}
     volumes:
       - meetings:/data
     depends_on:

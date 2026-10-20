@@ -10,7 +10,6 @@ if (connect) {
   continuation.set('connect', connect);
 }
 const authQuery = continuation.size ? `?${continuation}` : '';
-let signupDraft = {};
 export async function request(path, options = {}) {
   const response = await fetch(`/api/live/${path}`, {
     ...options,
@@ -210,78 +209,24 @@ function authForm(
   };
 }
 
-function signupForm(step = 'email') {
+function signupForm() {
   document.title = 'Create account — Commonroom';
-  const titles = {
-    email: 'Create your account',
-    code: 'Check your email',
-    profile: 'Finish your account',
-  };
-  const fields =
-    step === 'email'
-      ? `<p>First, verify your email. No invitation needed.</p><label>Email<input name="email" type="email" required autocomplete="email" value="${escape(signupDraft.email || '')}"></label>`
-      : step === 'code'
-        ? `<p>Enter the six-digit code sent to ${escape(signupDraft.email)}. It expires in 10 minutes.</p><label>Verification code<input name="code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"></label>`
-        : `<p>Email verified: ${escape(signupDraft.email)}</p><label>Display name<input name="displayName" required maxlength="60" autocomplete="name"></label><label>Password<input type="password" name="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>`;
-  app.innerHTML = `<main class="auth-shell"><a href="/" class="brand">commonroom.</a><h1>${titles[step]}</h1><form id="auth-form">${fields}<p id="auth-error" role="alert"></p><button class="primary">${step === 'email' ? 'Send verification code' : step === 'code' ? 'Verify email' : 'Create account'}</button></form>
-    ${step === 'code' ? '<button class="text-button" id="resend-code">Send a new code</button><p class="muted">Wait 60 seconds between requests. Check your spam folder too.</p>' : ''}
-    ${step !== 'email' ? '<button class="text-button" id="change-email">Start over / change email</button>' : ''}
+  app.innerHTML = `<main class="auth-shell"><a href="/" class="brand">commonroom.</a><h1>Create your account</h1><p>Get started with your name, email, and password. No invitation or email verification needed.</p>
+    <form id="auth-form"><label>Display name<input name="displayName" required maxlength="60" autocomplete="name"></label>
+    <label>Email<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+    <label>Password<input type="password" name="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>
+    <p id="auth-error" role="alert"></p><button class="primary">Create account</button></form>
     <a class="text-button" href="/login${escape(authQuery)}">Already have an account? Sign in</a></main>`;
-  if (step !== 'email') {
-    document.querySelector('#change-email').onclick = () => signupForm();
-  }
-  if (step === 'code') {
-    document.querySelector('#resend-code').onclick = async event => {
-      event.target.disabled = true;
-      try {
-        const sent = await request('signup-start', {
-          method: 'POST',
-          body: JSON.stringify({email: signupDraft.email}),
-        });
-        signupDraft.challenge = sent.challenge;
-        signupForm('code');
-      } catch (error) {
-        document.querySelector('#auth-error').textContent = error.message;
-      } finally {
-        event.target.disabled = false;
-      }
-    };
-  }
   document.querySelector('#auth-form').onsubmit = async event => {
     event.preventDefault();
     const button = event.target.querySelector('button');
     button.disabled = true;
-    const values = Object.fromEntries(new FormData(event.target));
     try {
-      if (step === 'email') {
-        const result = await request('signup-start', {
-          method: 'POST',
-          body: JSON.stringify(values),
-        });
-        signupDraft = {email: values.email, challenge: result.challenge};
-        signupForm('code');
-      } else if (step === 'code') {
-        const verified = await request('signup-verify', {
-          method: 'POST',
-          body: JSON.stringify({
-            challenge: signupDraft.challenge,
-            code: values.code,
-          }),
-        });
-        signupDraft = {...signupDraft, ...verified};
-        signupForm('profile');
-      } else {
-        await request('signup', {
-          method: 'POST',
-          body: JSON.stringify({
-            ...values,
-            email: signupDraft.email,
-            ticket: signupDraft.ticket,
-          }),
-        });
-        signupDraft = {};
-        location.href = `/app${authQuery}`;
-      }
+      await request('signup', {
+        method: 'POST',
+        body: JSON.stringify(Object.fromEntries(new FormData(event.target))),
+      });
+      location.href = `/app${authQuery}`;
     } catch (error) {
       document.querySelector('#auth-error').textContent = error.message;
       button.disabled = false;

@@ -28,11 +28,6 @@ CREATE INDEX IF NOT EXISTS upload_scope ON uploads(organization, conversation);
 CREATE TABLE IF NOT EXISTS auth_attempts (
  key text PRIMARY KEY, count integer NOT NULL, until_at bigint NOT NULL
 );
-CREATE TABLE IF NOT EXISTS signup_codes (
- email text PRIMARY KEY, challenge text UNIQUE NOT NULL, code_hash text NOT NULL,
- expires_at bigint NOT NULL, attempts integer NOT NULL DEFAULT 0,
- ticket_hash text, verified boolean NOT NULL DEFAULT false
-);
 CREATE TABLE IF NOT EXISTS connection_links (
  account uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
  token text UNIQUE NOT NULL

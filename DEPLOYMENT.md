@@ -1,4 +1,4 @@
-# Deploying the email-verified pilot with Docker
+# Deploying the open-signup pilot with Docker
 
 For Vercel, use [VERCEL.md](VERCEL.md). The single-instance constraints below apply to the Docker server; Vercel uses PostgreSQL-backed signaling and participant leases.
 
@@ -32,22 +32,19 @@ docker compose logs --tail=100 app proxy
 
 The app uses Node 22, a non-root container user, PostgreSQL 17, and Caddy 2. Database initialization is automatic. Keep exactly **one app replica**: call participants, authentication rate limits, and meeting timers currently run in that process. Database changes merge independent message additions under a row lock; edits/deletes reject stale conflicting versions.
 
-Configure `RESEND_API_KEY` and `EMAIL_FROM` in `.env` before accepting signups.
-Use an address on a domain verified with Resend. After deployment open `/signup`,
-verify the emailed six-digit code, and create an account. Each account gets a
-private workspace with owner access. There is no required first-owner invitation.
+Open `/signup` after deployment and create an account with a display name, email,
+and password. No invitation or email verification is required, and no email
+provider is needed. Each account gets a private workspace with owner access.
 
-Use **Account → Create invitation** to grant organization membership. A new user
-following an organization invitation must still verify their email before signup.
-Use **Connections → Share my connection link** to connect without giving access
-to school/work organizations. See [VERCEL.md](VERCEL.md) for email configuration
-and the verification and connection-link behavior (also used by Docker).
+Use **Account → Create invitation** to grant organization membership. Use
+**Connections → Share my connection link** to connect without granting access
+to school/work organizations. See [VERCEL.md](VERCEL.md) for connection behavior.
 
 ## Before inviting the pilot cohort
 
 Perform this acceptance run on the actual HTTPS domain using two browser profiles and different networks:
 
-1. Create two email-verified accounts and verify signup without a valid email-verification ticket fails. Confirm session cookies are Secure and HttpOnly; log out and verify private endpoints require signing in again.
+1. Create two accounts without invitations or verification codes; check invalid emails and short passwords are rejected. Confirm session cookies are Secure and HttpOnly; log out and verify private endpoints require signing in again.
 2. Create a group and a DM, exchange messages, refresh both browsers, and verify shared data survives. Test an unrelated account cannot open their conversations or download their files.
 3. Create a personal event, share it deliberately, then test calendar-copy consent and moderator-only deletion. Meeting times include the organizer's timezone; stored absolute timestamps drive the server timer.
 4. Upload an image, text file, and PDF; check preview/download and sender/moderator deletion. Uploads are limited to 10 MB each and a 1 GB soft limit per organization for this pilot (simultaneous uploads may temporarily exceed the soft limit). Files are stored as PostgreSQL bytea and served only after membership checks; files are downloaded as inert bytes and rendered through safe browser previews. There is no malware-scanning service yet.
@@ -83,10 +80,10 @@ Use a new Compose project/domain and separate volumes for restore drills. Do not
 
 ## Administration and operating limits
 
-- **Password recovery:** an operator verifies the account owner, then runs `docker compose exec app npm run admin -- reset-password person@example.com`. The tool prompts for a temporary password (visible terminal input), revokes all sessions, and stores only its salted scrypt hash. The user should then change it in Account. Signup verification uses Resend; password-reset emails are not implemented.
+- **Password recovery:** an operator verifies the account owner, then runs `docker compose exec app npm run admin -- reset-password person@example.com`. The tool prompts for a temporary password (visible terminal input), revokes all sessions, and stores only its salted scrypt hash. The user should then change it in Account. Email verification and password-reset emails are not implemented.
 - **Updates:** take a backup, pull the reviewed code, run tests, then `docker compose up -d --build`. Active calls are disconnected by a restart.
-- **Authentication:** sessions expire after seven days. Login/signup have a process-local IP throttle; with the supplied proxy this is intentionally conservative and shared by proxied users. Signup is open with email verification; monitor email and signup volume for this small-team pilot.
-- **Authorization:** server APIs derive identity from sessions, enforce organization/conversation membership, filter personal calendars, and enforce sender/moderator actions. Clients cannot grant themselves moderator roles. Email verification permits registration but grants no membership in existing organizations. Arbitrary browser snapshots are not trusted as authority.
+- **Authentication:** sessions expire after seven days. Login/signup have a process-local IP throttle; with the supplied proxy this is intentionally conservative and shared by proxied users. Signup is open without email verification; monitor signup volume for this small-team pilot.
+- **Authorization:** server APIs derive identity from sessions, enforce organization/conversation membership, filter personal calendars, and enforce sender/moderator actions. Clients cannot grant themselves moderator roles. Account creation grants no membership in existing organizations. Arbitrary browser snapshots are not trusted as authority.
 - **Scale:** the pilot exchanges filtered workspace snapshots every five seconds and stores conversation data in one JSON document per organization. It has request-size limits and no message pagination yet. Before larger usage, normalize message/event tables, add pagination and websocket subscriptions, distributed rate limits and signaling, object storage, malware scanning, automated email recovery, and audit logging.
 - **Encryption:** HTTPS protects the API; WebRTC encrypts media between participants. This is not an independently verified end-to-end encrypted messaging product. Messages and files are readable by the database operator. Use host-level disk encryption and restricted backups.
 - **Development against a real PostgreSQL database:** set `DATABASE_URL`, `PUBLIC_ORIGIN=http://localhost:3000`, and `ALLOW_HTTP=true`, then `npm start`. Never enable `ALLOW_HTTP` for the internet-facing deployment. `DATABASE_SSL=true` enables verified TLS for a managed PostgreSQL connection; supply trusted certificate configuration when required by your provider.

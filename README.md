@@ -1,6 +1,6 @@
 # Commonroom
 
-A communication and planning app with a local demo and an email-verified hosted pilot.
+A communication and planning app with a local demo and an open-signup hosted pilot.
 
 For Vercel, follow [VERCEL.md](VERCEL.md). For Docker deployment, see [DEPLOYMENT.md](DEPLOYMENT.md). `npm start` runs the PostgreSQL-backed server; `npm run demo` keeps the original local prototype.
 
@@ -121,5 +121,5 @@ Your display name and avatar appear on your existing and new messages; names als
 Public onboarding: `/` (also `/welcome`) introduces Commonroom and its features.
 `/signup` and `/login` are separate account pages; `/app` opens the workspace.
 The local demo serves its workspace at `/app` without accounts. Run the hosted
-server described in DEPLOYMENT.md for email-verified registration and sign-in.
+server described in DEPLOYMENT.md for registration and sign-in without email verification.
 Existing `/?invite=...` invitation links continue to work.
