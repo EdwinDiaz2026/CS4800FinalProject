@@ -141,3 +141,73 @@ test('new account has an empty workspace and a shareable connection action', asy
   assert.match(screens.hostedConnections, /Share my connection link/);
   assert.match(screens.hostedConnections, /0 connections/);
 });
+
+test('Personal lists outside connections and their DMs without organization chats', async () => {
+  const actor = 'me';
+  const empty = () => ({conversations: [], events: [], messages: []});
+  const data = {
+    actor,
+    activeId: 'personal',
+    personalId: 'personal',
+    connections: [{id: 'friend', organization: 'pair'}],
+    profiles: {
+      me: {displayName: 'Me'},
+      friend: {displayName: 'Outside Friend'},
+    },
+    organizations: [
+      {
+        id: 'personal',
+        kind: 'personal',
+        name: 'Personal',
+        people: [actor],
+        state: empty(),
+      },
+      {
+        id: 'pair',
+        kind: 'personal-chat',
+        name: 'Connection',
+        people: [actor, 'friend'],
+        state: {
+          ...empty(),
+          conversations: [
+            {
+              id: 'outside-dm',
+              type: 'dm',
+              name: 'Direct conversation',
+              members: [actor, 'friend'],
+            },
+          ],
+        },
+      },
+      {
+        id: 'school',
+        kind: 'organization',
+        name: 'School',
+        people: [actor, 'classmate'],
+        state: {
+          ...empty(),
+          conversations: [
+            {
+              id: 'school-group',
+              type: 'group',
+              name: 'Class project',
+              members: [actor, 'classmate'],
+            },
+          ],
+        },
+      },
+    ],
+  };
+  const screens = await renderScreens(
+    new URL('../src/app.js', import.meta.url),
+    undefined,
+    data,
+  );
+  assert.match(screens.hostedConnections, /Outside Friend/);
+  assert.match(screens.hostedConnections, /data-conversation="outside-dm"/);
+  assert.doesNotMatch(
+    screens.hostedConnections,
+    /data-conversation="school-group"/,
+  );
+  assert.match(screens.hostedConnections, /1 connections/);
+});

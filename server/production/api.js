@@ -1,3 +1,4 @@
+import {ensurePersonalWorkspace} from './personal.js';
 import {connectionList, connectionLink, connectAccount} from './connections.js';
 import {randomUUID} from 'node:crypto';
 import {
@@ -78,6 +79,7 @@ export function createApi(database, origin, {serverless = false} = {}) {
   }
 
   async function bootstrap(actor) {
+    const personalId = await ensurePersonalWorkspace(database, actor);
     const connections = await connectionList(database, actor);
     const orgs = await database.query(
       'SELECT o.*,m.role FROM organizations o JOIN memberships m ON m.organization=o.id WHERE m.account=$1 ORDER BY o.name',
@@ -97,10 +99,19 @@ export function createApi(database, origin, {serverless = false} = {}) {
       });
       organizations.push({
         id: org.id,
+        kind:
+          org.id === personalId
+            ? 'personal'
+            : connections.some(item => item.organization === org.id)
+              ? 'personal-chat'
+              : 'organization',
         name: connections.find(item => item.organization === org.id)
           ? `Direct · ${connections.find(item => item.organization === org.id).profile.displayName}`
           : org.name,
-        description: 'Your shared workspace',
+        description:
+          org.id === personalId
+            ? 'Your private calendar and personal connections'
+            : 'Your shared workspace',
         role: org.role,
         people: [
           actor,
@@ -110,7 +121,8 @@ export function createApi(database, origin, {serverless = false} = {}) {
       });
     }
     return {
-      activeId: organizations[0]?.id,
+      activeId: personalId,
+      personalId,
       organizations,
       profiles,
       actor,
@@ -206,8 +218,8 @@ export function createApi(database, origin, {serverless = false} = {}) {
             const workspaceId = randomUUID();
             await client.query('INSERT INTO organizations VALUES($1,$2,$3)', [
               workspaceId,
-              'My workspace',
-              {conversations: [], events: [], messages: []},
+              'Personal',
+              {personalOwner: id, conversations: [], events: [], messages: []},
             ]);
             await client.query(
               "INSERT INTO memberships VALUES($1,$2,'owner')",
@@ -317,6 +329,16 @@ export function createApi(database, origin, {serverless = false} = {}) {
           if (!invite) {
             fail(403, 'Invitation invalid or expired.');
           }
+          const destination = await client.query(
+            'SELECT state FROM organizations WHERE id=$1',
+            [invite.organization],
+          );
+          if (destination.rows[0]?.state.personalOwner) {
+            fail(
+              403,
+              'Personal workspaces cannot be joined. Use a connection link.',
+            );
+          }
           await client.query(
             'INSERT INTO memberships VALUES($1,$2,$3) ON CONFLICT DO NOTHING',
             [invite.organization, user.id, invite.role],
@@ -332,6 +354,12 @@ export function createApi(database, origin, {serverless = false} = {}) {
       const orgId = url.searchParams.get('organization');
       const org = await workspace(database, orgId, user.id);
       if (route === 'invite' && request.method === 'POST') {
+        if (org.state.personalOwner) {
+          fail(
+            403,
+            'Personal is private. Share your connection link to message someone.',
+          );
+        }
         if (org.role !== 'owner') {
           fail(403, 'Only organization owners can invite users.');
         }

@@ -121,11 +121,95 @@ test('connection links are mutual, idempotent, revocable, and do not grant organ
       ).rows.length,
       0,
     );
+    const api = createApi(f.database, 'https://example.com');
+    const owner = await api.bootstrap(ids[0]);
+    const other = await api.bootstrap(ids[1]);
+    assert.equal(owner.activeId, owner.personalId);
+    assert.equal((await api.bootstrap(ids[0])).personalId, owner.personalId);
+    assert.notEqual(owner.personalId, other.personalId);
+    assert.equal(
+      owner.organizations.find(item => item.id === owner.personalId).kind,
+      'personal',
+    );
+    assert.equal(
+      owner.organizations.find(item => item.id === first.organization).kind,
+      'personal-chat',
+    );
+    assert.ok(owner.organizations.some(item => item.id === school));
+    assert.ok(
+      !other.organizations.some(
+        item => item.id === owner.personalId || item.id === school,
+      ),
+    );
+    assert.equal(
+      (
+        await f.pg.query('SELECT * FROM memberships WHERE organization=$1', [
+          owner.personalId,
+        ])
+      ).rows.length,
+      1,
+    );
     await connectionLink(f.database, ids[0], 'https://example.com', true);
     await assert.rejects(connectAccount(f.database, ids[2], raw), {
       status: 404,
     });
     assert.equal((await connectionList(f.database, ids[0])).length, 1);
+  } finally {
+    await f.pg.close();
+  }
+});
+
+test('two people using the same link remain separate private connections', async () => {
+  const f = await fixture();
+  try {
+    const [owner, first, second] = [randomUUID(), randomUUID(), randomUUID()];
+    for (const id of [owner, first, second]) {
+      await f.pg.query(
+        'INSERT INTO users(id,email,password,profile) VALUES($1,$2,$3,$4)',
+        [id, id + '@example.com', 'unused', {displayName: id}],
+      );
+    }
+    const link = await connectionLink(f.database, owner, 'https://example.com');
+    const token = new URL(link.link).searchParams.get('connect');
+    const firstChat = await connectAccount(f.database, first, token);
+    const secondChat = await connectAccount(f.database, second, token);
+    assert.notEqual(firstChat.organization, secondChat.organization);
+    assert.deepEqual(
+      (await connectionList(f.database, owner)).map(item => item.id).sort(),
+      [first, second].sort(),
+    );
+    const api = createApi(f.database, 'https://example.com');
+    for (const [actor, stranger, ownChat, hiddenChat] of [
+      [first, second, firstChat, secondChat],
+      [second, first, secondChat, firstChat],
+    ]) {
+      const data = await api.bootstrap(actor);
+      assert.deepEqual(
+        data.connections.map(item => item.id),
+        [owner],
+      );
+      assert.equal(data.profiles[stranger], undefined);
+      assert.ok(
+        !data.organizations.some(item => item.id === hiddenChat.organization),
+      );
+      const chat = data.organizations.find(
+        item => item.id === ownChat.organization,
+      );
+      assert.deepEqual(chat.people.sort(), [actor, owner].sort());
+      assert.deepEqual(
+        chat.state.conversations[0].members.sort(),
+        [actor, owner].sort(),
+      );
+      assert.equal(
+        (
+          await f.pg.query(
+            'SELECT * FROM memberships WHERE account=$1 AND organization=$2',
+            [actor, hiddenChat.organization],
+          )
+        ).rows.length,
+        0,
+      );
+    }
   } finally {
     await f.pg.close();
   }

@@ -113,7 +113,7 @@ function accountDialog() {
   const dialog = document.querySelector('#dialog');
   dialog.innerHTML = `<div class="dialog-title"><h2>Account & organizations</h2><button id="account-close" class="icon-button" aria-label="Close">×</button></div>
     <form id="invite-user"><label>Invite to an organization<select name="organization">${window.commonroomServer.data.organizations
-      .filter(org => org.role === 'owner')
+      .filter(org => org.role === 'owner' && org.kind !== 'personal')
       .map(org => `<option value="${org.id}">${escape(org.name)}</option>`)
       .join(
         '',
@@ -123,6 +123,10 @@ function accountDialog() {
     <form id="accept-invitation"><label>Invitation code<input name="invite" required></label><button class="secondary">Join organization</button></form>
     <p class="muted">Share invitation links directly with the intended recipient. For password recovery, contact the deployment administrator.</p>
     <form id="change-password"><label>Current password<input type="password" name="currentPassword" required autocomplete="current-password"></label><label>New password<input type="password" name="newPassword" minlength="12" maxlength="128" required autocomplete="new-password"></label><button class="secondary">Change password</button></form><p id="account-error" role="alert"></p><button id="logout" class="primary">Sign out</button>`;
+  document.querySelector('#invite-user').hidden =
+    !window.commonroomServer.data.organizations.some(
+      org => org.role === 'owner' && org.kind !== 'personal',
+    );
   dialog.showModal();
   document.querySelector('#account-close').onclick = () => dialog.close();
   for (const [id, endpoint] of [
@@ -237,7 +241,7 @@ function signupForm() {
 async function connectionDialog() {
   const dialog = document.querySelector('#dialog');
   dialog.innerHTML =
-    '<div class="dialog-title"><h2>Your connection link</h2><button id="connection-close" class="icon-button" aria-label="Close">×</button></div><p>Anyone you share this link with can add you as a connection and start a private conversation. Your organizations stay private.</p><label>Shareable link<input id="connection-link" readonly></label><div class="event-popup-actions"><button class="primary" id="copy-connection" disabled>Copy link</button><button class="secondary" id="rotate-connection">Replace link</button></div><p id="connection-status" role="status"></p>';
+    '<div class="dialog-title"><h2>Your connection link</h2><button id="connection-close" class="icon-button" aria-label="Close">×</button></div><p>Anyone you share this link with can add you as a connection and start a private conversation. They connect only with you, not with your other connections. Your other connections, conversations, and organizations stay private.</p><label>Shareable link<input id="connection-link" readonly></label><div class="event-popup-actions"><button class="primary" id="copy-connection" disabled>Copy link</button><button class="secondary" id="rotate-connection">Replace link</button></div><p id="connection-status" role="status"></p>';
   dialog.showModal();
   document.querySelector('#connection-close').onclick = () => dialog.close();
   const update = async rotate => {
