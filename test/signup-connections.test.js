@@ -108,7 +108,23 @@ test('connection links are mutual, idempotent, revocable, and do not grant organ
     await assert.rejects(connectAccount(f.database, ids[0], raw), {
       status: 400,
     });
-    const first = await connectAccount(f.database, ids[1], raw);
+    assert.match(link.code, /^[A-F0-9]{4}(?:-[A-F0-9]{4}){4}$/);
+    assert.equal(
+      (await connectionLink(f.database, ids[0], 'https://example.com')).code,
+      link.code,
+    );
+    await assert.rejects(connectAccount(f.database, ids[0], link.code, true), {
+      status: 400,
+    });
+    await assert.rejects(connectAccount(f.database, ids[1], 'bad-code', true), {
+      status: 400,
+    });
+    const first = await connectAccount(
+      f.database,
+      ids[1],
+      link.code.toLowerCase().replaceAll('-', ' '),
+      true,
+    );
     assert.deepEqual(await connectAccount(f.database, ids[1], raw), first);
     assert.equal((await connectionList(f.database, ids[0]))[0].id, ids[1]);
     assert.equal((await connectionList(f.database, ids[1]))[0].id, ids[0]);
@@ -152,6 +168,9 @@ test('connection links are mutual, idempotent, revocable, and do not grant organ
     );
     await connectionLink(f.database, ids[0], 'https://example.com', true);
     await assert.rejects(connectAccount(f.database, ids[2], raw), {
+      status: 404,
+    });
+    await assert.rejects(connectAccount(f.database, ids[2], link.code, true), {
       status: 404,
     });
     assert.equal((await connectionList(f.database, ids[0])).length, 1);

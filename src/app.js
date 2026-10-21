@@ -1101,7 +1101,7 @@ function connections() {
     `class="connection-total">${contactIds().length}`,
     ' connections</span></div>',
     window.commonroomServer
-      ? '<div class="connection-share"><button class="primary" id="share-connection">Share my connection link ↗</button><p class="muted">Share this link to connect outside your organizations. Find those conversations in Personal.</p></div>'
+      ? '<div class="connection-share"><button class="primary" id="share-connection">Add connection</button><p class="muted">Use a link or code to connect outside your organizations. Find those conversations in Personal.</p></div>'
       : '',
     '<div class="connections-content"><label ',
     'class="connections-search">Search connections<input ',

@@ -143,7 +143,7 @@ test('new account has an empty workspace and a shareable connection action', asy
     undefined,
     data,
   );
-  assert.match(screens.hostedConnections, /Share my connection link/);
+  assert.match(screens.hostedConnections, /Add connection/);
   assert.match(screens.hostedConnections, /0 connections/);
 });
 

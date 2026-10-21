@@ -1,4 +1,4 @@
-import {randomUUID} from 'node:crypto';
+import {randomUUID, createHash} from 'node:crypto';
 import {transaction} from './database.js';
 import {token, text, fail} from './security.js';
 
@@ -26,24 +26,44 @@ export async function connectionLink(database, actor, origin, rotate = false) {
     'SELECT token FROM connection_links WHERE account=$1',
     [actor],
   );
-  return {link: `${origin}/app?connect=${result.rows[0].token}`};
+  const value = result.rows[0].token;
+  // Derive an 80-bit share code from the token. Rotation replaces both.
+  const code = createHash('md5')
+    .update(value)
+    .digest('hex')
+    .slice(0, 20)
+    .toUpperCase()
+    .match(/.{4}/g)
+    .join('-');
+  return {link: `${origin}/app?connect=${value}`, code};
 }
 
-export async function connectAccount(database, actor, link) {
-  const value = text(link, 100, true);
+export async function connectAccount(database, actor, link, byCode = false) {
+  let value = text(link, 100, true);
+  if (byCode) {
+    value = value.replace(/[\s-]/g, '').toLowerCase();
+    if (!/^[a-f0-9]{20}$/.test(value)) {
+      fail(400, 'Enter the complete connection code.');
+    }
+  }
   return transaction(database, async client => {
     const found = await client.query(
-      'SELECT account FROM connection_links WHERE token=$1',
+      byCode
+        ? 'SELECT account FROM connection_links WHERE left(md5(token),20)=$1'
+        : 'SELECT account FROM connection_links WHERE token=$1',
       [value],
     );
     const target = found.rows[0]?.account;
     if (!target) {
-      fail(404, 'This connection link is invalid or has been replaced.');
+      fail(
+        404,
+        'This connection link or code is invalid or has been replaced.',
+      );
     }
     if (target === actor) {
       fail(
         400,
-        'This is your own connection link. Share it with someone else.',
+        'This is your own connection link or code. Share it with someone else.',
       );
     }
     const pair = [actor, target].sort();

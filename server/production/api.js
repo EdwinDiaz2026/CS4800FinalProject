@@ -248,7 +248,12 @@ export function createApi(database, origin, {serverless = false} = {}) {
         reply(
           response,
           200,
-          await connectAccount(database, user.id, data.token),
+          await connectAccount(
+            database,
+            user.id,
+            data.code ?? data.token,
+            data.code !== undefined,
+          ),
         );
         return true;
       }

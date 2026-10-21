@@ -241,7 +241,7 @@ function signupForm() {
 async function connectionDialog() {
   const dialog = document.querySelector('#dialog');
   dialog.innerHTML =
-    '<div class="dialog-title"><h2>Your connection link</h2><button id="connection-close" class="icon-button" aria-label="Close">×</button></div><p>Anyone you share this link with can add you as a connection and start a private conversation. They connect only with you, not with your other connections. Your other connections, conversations, and organizations stay private.</p><label>Shareable link<input id="connection-link" readonly></label><div class="event-popup-actions"><button class="primary" id="copy-connection" disabled>Copy link</button><button class="secondary" id="rotate-connection">Replace link</button></div><p id="connection-status" role="status"></p>';
+    '<div class="dialog-title"><h2>Add connection</h2><button id="connection-close" class="icon-button" aria-label="Close">×</button></div><p>Anyone you share your link or code with can add you as a connection and start a private conversation. They connect only with you, not with your other connections. Your other connections, conversations, and organizations stay private.</p><label>Shareable link<input id="connection-link" readonly></label><label>Your connection code<input id="connection-code" readonly></label><div class="event-popup-actions"><button class="secondary" id="copy-code" disabled>Copy code</button><button class="primary" id="copy-connection" disabled>Copy link</button><button class="secondary" id="rotate-connection">Replace link and code</button></div><p id="connection-status" role="status"></p><form id="add-by-code"><label>Enter someone else’s code<input name="code" required maxlength="100" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"></label><button class="primary">Add connection</button><p id="code-status" role="alert"></p></form>';
   dialog.showModal();
   document.querySelector('#connection-close').onclick = () => dialog.close();
   const update = async rotate => {
@@ -251,9 +251,11 @@ async function connectionDialog() {
         body: JSON.stringify({rotate}),
       });
       document.querySelector('#connection-link').value = result.link;
+      document.querySelector('#connection-code').value = result.code;
+      document.querySelector('#copy-code').disabled = false;
       document.querySelector('#copy-connection').disabled = false;
       document.querySelector('#connection-status').textContent = rotate
-        ? 'Previous links no longer work. Existing connections are unchanged.'
+        ? 'Previous links and codes no longer work. Existing connections are unchanged.'
         : '';
     } catch (error) {
       document.querySelector('#connection-status').textContent = error.message;
@@ -269,6 +271,35 @@ async function connectionDialog() {
       input.select();
       document.querySelector('#connection-status').textContent =
         'Copy the selected link.';
+    }
+  };
+  document.querySelector('#copy-code').onclick = async () => {
+    const input = document.querySelector('#connection-code');
+    try {
+      await navigator.clipboard.writeText(input.value);
+      document.querySelector('#connection-status').textContent = 'Code copied.';
+    } catch {
+      input.select();
+      document.querySelector('#connection-status').textContent =
+        'Copy the selected code.';
+    }
+  };
+  document.querySelector('#add-by-code').onsubmit = async event => {
+    event.preventDefault();
+    const button = event.target.querySelector('button');
+    button.disabled = true;
+    document.querySelector('#code-status').textContent = '';
+    try {
+      await queue;
+      const result = await request('connect', {
+        method: 'POST',
+        body: JSON.stringify({code: new FormData(event.target).get('code')}),
+      });
+      location.href =
+        '/app?organization=' + encodeURIComponent(result.organization);
+    } catch (error) {
+      document.querySelector('#code-status').textContent = error.message;
+      button.disabled = false;
     }
   };
   await update(false);
