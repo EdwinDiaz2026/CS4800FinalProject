@@ -104,5 +104,11 @@ export async function renderScreens(sourcePath, profileValue, hostedData) {
     result[name] = app.innerHTML;
   }
 
+  if (hostedData && vm.runInContext('contactIds().length > 0', context)) {
+    result.connectionProfile = vm.runInContext(
+      'connectionProfileContent(contactIds()[0])',
+      context,
+    );
+  }
   return result;
 }

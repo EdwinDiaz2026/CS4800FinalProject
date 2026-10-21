@@ -26,6 +26,14 @@ test('existing screens retain markup apart from added navigation controls', asyn
     }
     const originalMarkup = markup
       .replace(
+        /<button class="connection-avatar-link"[^>]*>(.*?)<\/button>/gs,
+        '$1',
+      )
+      .replace(
+        /<button class="connection-name-link"[^>]*>(.*?)<\/button>/gs,
+        '$1',
+      )
+      .replace(
         /<a class="profile profile-settings-link"[^>]*>(.*?)<\/a>/s,
         '<div class="profile">$1</div>',
       )
@@ -165,7 +173,11 @@ test('Personal lists outside connections and their DMs without organization chat
     connections: [{id: 'friend', organization: 'pair'}],
     profiles: {
       me: {displayName: 'Me'},
-      friend: {displayName: 'Outside Friend'},
+      friend: {
+        displayName: 'Outside Friend',
+        title: 'Student & worker',
+        bio: '<script>alert(1)</script>\nMy bio.',
+      },
     },
     organizations: [
       {
@@ -217,6 +229,11 @@ test('Personal lists outside connections and their DMs without organization chat
     data,
   );
   assert.match(screens.hostedConnections, /Outside Friend/);
+  assert.match(screens.hostedConnections, /data-view-profile="friend"/);
+  assert.match(screens.connectionProfile, /Student &amp; worker/);
+  assert.match(screens.connectionProfile, /&lt;script&gt;/);
+  assert.doesNotMatch(screens.connectionProfile, /<script>/);
+  assert.match(screens.connectionProfile, /My bio/);
   assert.match(screens.hostedConnections, /data-conversation="outside-dm"/);
   assert.doesNotMatch(
     screens.hostedConnections,

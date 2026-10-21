@@ -291,3 +291,21 @@ body:has(.auth-shell){overflow:auto;height:auto;min-height:100dvh}
   .settings-main{padding:24px 18px;height:auto;overflow:visible}
   .settings-main form{padding:18px}
 }
+
+.connection-avatar-link{padding:0;flex-shrink:0;border-radius:12px;display:flex}
+.connection-name-link{padding:0;text-align:left;font:inherit}
+.connection-name-link:hover{text-decoration:underline;text-underline-offset:3px}
+.connection-avatar-link:hover{outline:2px solid var(--green);outline-offset:3px}
+.connection-profile-heading{display:flex;gap:16px;align-items:center;margin:24px 0}
+.connection-profile-heading>.avatar{width:64px;height:64px;font-size:20px;flex-shrink:0}
+.connection-profile-heading h3{font-size:20px;margin:0;overflow-wrap:anywhere}
+.connection-profile-card dt{font-size:12px;color:var(--muted);font-weight:600;margin:24px 0 8px}
+.connection-profile-card dd{margin:0;line-height:1.7;overflow-wrap:anywhere}
+.connection-profile-bio{white-space:pre-wrap}
+
+.appearance-settings{padding:24px;border:1px solid var(--line);border-radius:12px}
+.appearance-settings h2{font-size:18px;margin:0 0 24px}
+.appearance-settings label{display:block;font-size:13px;font-weight:600;margin-bottom:10px}
+.appearance-settings select{width:100%;max-width:320px;padding:12px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit}
+.appearance-settings p{font-size:13px;line-height:1.7;margin:16px 0 0}
+@media(max-width:720px){.settings-sidebar nav{flex-wrap:wrap}}

@@ -336,8 +336,8 @@ function renderConnectionList() {
       );
       return [
         '<article class="connection-row" role="listitem" data-person="',
-        `${escapeHtml(displayName(name).toLowerCase())}">${avatar(name)}`,
-        `<div class="connection-info"><h2>${escapeHtml(displayName(name))}</h2><p>`,
+        `${escapeHtml(displayName(name).toLowerCase())}"><button class="connection-avatar-link" data-view-profile="${escapeHtml(name)}" aria-label="View ${escapeHtml(displayName(name))} profile" title="View profile">${avatar(name)}</button>`,
+        `<div class="connection-info"><h2><button class="connection-name-link" data-view-profile="${escapeHtml(name)}" title="View profile">${escapeHtml(displayName(name))}</button></h2><p>`,
         `${groups.length} shared `,
         `${groups.length === 1 ? 'group' : 'groups'}`,
         '</p><div class="connection-groups">',
@@ -1033,27 +1033,44 @@ function eventCard(event, compact = false) {
 }
 
 function settingsSection() {
-  const hash = window.location?.hash;
-  return hash === '#settings/profile'
-    ? 'profile'
-    : hash === '#settings/account'
-      ? 'account'
-      : '';
+  const section = window.location?.hash?.replace('#settings/', '');
+  return ['profile', 'account', 'personalize'].includes(section) ? section : '';
 }
 
 function renderSettings(section) {
+  const titles = {
+    profile: 'Your profile',
+    account: 'Account & organizations',
+    personalize: 'Personalize workspace',
+  };
+  const descriptions = {
+    profile: 'Choose how you appear to other people.',
+    account: 'Manage your organizations, password, and sign-in.',
+    personalize: 'Choose the appearance that works best for you.',
+  };
   query('#app').innerHTML = `<aside class="settings-sidebar">
     <a class="settings-back" href="#">← Back to workspace</a>
     <h2>Settings</h2>
     <nav aria-label="Settings">
       <a href="#settings/profile" ${section === 'profile' ? 'aria-current="page"' : ''}>Profile</a>
       <a href="#settings/account" ${section === 'account' ? 'aria-current="page"' : ''}>Account</a>
+      <a href="#settings/personalize" ${section === 'personalize' ? 'aria-current="page"' : ''}>Personalize workspace</a>
     </nav>
-    </aside><main class="settings-main"><header><h1>${section === 'profile' ? 'Your profile' : 'Account & organizations'}</h1>
-    <p>${section === 'profile' ? 'Choose how you appear to other people.' : 'Manage your organizations, password, and sign-in.'}</p></header>
+    </aside><main class="settings-main"><header><h1>${titles[section]}</h1>
+    <p>${descriptions[section]}</p></header>
     <div id="settings-content"></div></main>`;
   if (section === 'profile') {
     editProfile(query('#settings-content'));
+  } else if (section === 'personalize') {
+    query('#settings-content').innerHTML =
+      `<section class="appearance-settings">
+      <h2>Appearance</h2>
+      <label for="theme-select">Theme</label>
+      <select id="theme-select" aria-describedby="theme-help">${renderThemeOptions()}</select>
+      <p id="theme-help">Choose Light or Dark, or use System to automatically follow your device’s theme.</p>
+      <p class="muted">Your choice is saved in this browser and applies across your workspaces.</p>
+    </section>`;
+    bindThemeSelect();
   } else if (window.commonroomServer) {
     window.commonroomServer.accountDialog(query('#settings-content'));
   } else {
@@ -1111,11 +1128,7 @@ function render() {
     ' <span>/</span> ',
     `${page === 'calendar' ? 'My calendar' : page === 'connections' ? 'Connections' : 'Messages'}`,
     '</div><span class="demo-note">Demo workspace · saved on this ',
-    'browser</span><label ',
-    'class="theme-control"><span>Theme</span><select ',
-    'id="theme-select" aria-label="Theme" title="System follows your ',
-    `device’s appearance">${renderThemeOptions()}`,
-    `</select></label>${window.commonroomServer ? '<small id="sync-status" role="status">Connected</small>' : ''}</header>${renderMainContent(conversation)}`,
+    `browser</span>${window.commonroomServer ? '<small id="sync-status" role="status">Connected</small>' : ''}</header>${renderMainContent(conversation)}`,
     '</main>',
   ].join('');
   if (window.commonroomServer) {
@@ -1544,8 +1557,8 @@ function bind() {
   bindOrganizationSwitcher();
   bindAddShared();
   bindContactMessages();
+  bindConnectionProfiles();
   bindConnectionSearch();
-  bindThemeSelect();
   bindMobileMenu();
   bindPageNavigation();
   bindConversationNavigation();
@@ -1636,6 +1649,27 @@ function bindAddShared() {
         }
       }),
   );
+}
+
+function connectionProfileContent(id) {
+  const member = window.commonroomServer?.data.profiles[id] || {};
+  return `<section class="connection-profile-card">
+    <div class="connection-profile-heading">${avatar(id)}<h3>${escapeHtml(displayName(id))}</h3></div>
+    <dl><dt>Role or title</dt><dd>${escapeHtml(member.title || 'No role or title added yet.')}</dd>
+    <dt>Bio</dt><dd class="connection-profile-bio">${escapeHtml(member.bio || 'No bio added yet.')}</dd></dl>
+    </section>`;
+}
+
+function bindConnectionProfiles() {
+  document.querySelectorAll('[data-view-profile]').forEach(button => {
+    button.onclick = () => {
+      const id = button.dataset.viewProfile;
+      if (!contactIds().includes(id)) {
+        return;
+      }
+      dialog('Connection profile', connectionProfileContent(id));
+    };
+  });
 }
 
 function bindContactMessages() {
