@@ -34,6 +34,13 @@ import {
   selectOrganization,
 } from './organizations.js';
 
+let sidebarCollapsed = false;
+try {
+  sidebarCollapsed =
+    localStorage.getItem('commonroom.sidebarCollapsed') === 'true';
+} catch {
+  // Keep the toggle usable when browser storage is unavailable.
+}
 let profile = loadProfile(localStorage);
 const organizations = loadOrganizations(localStorage);
 let organization = selectOrganization(organizations, organizations.activeId);
@@ -1030,7 +1037,9 @@ function render() {
   clearFilePreviews();
   const conversation = currentConversation();
   query('#app').innerHTML = [
-    '<aside class="sidebar"><a class="brand" href="/" ',
+    `<aside id="workspace-sidebar" class="sidebar${sidebarCollapsed ? ' sidebar-collapsed' : ''}">`,
+    `<button id="sidebar-toggle" class="sidebar-toggle" aria-controls="workspace-sidebar" aria-expanded="${!sidebarCollapsed}" aria-label="${sidebarCollapsed ? 'Expand' : 'Collapse'} sidebar" title="${sidebarCollapsed ? 'Expand' : 'Collapse'} sidebar">${sidebarCollapsed ? '»' : '«'}</button>`,
+    '<a class="brand" href="/" ',
     'aria-label="Commonroom home"><span ',
     'class="logo">c<span>•</span></span>commonroom<span ',
     'class="brand-dot">.</span></a><button class="workspace ',
@@ -1414,7 +1423,39 @@ function newConversation(type) {
   };
 }
 
+function bindSidebarToggle() {
+  document
+    .querySelectorAll('.sidebar .conversation, .sidebar .nav')
+    .forEach(button => {
+      const label = button.textContent.trim();
+      button.setAttribute('aria-label', label);
+      button.title = label;
+    });
+  query('#sidebar-toggle').onclick = () => {
+    sidebarCollapsed = !sidebarCollapsed;
+    query('#workspace-sidebar').classList.toggle(
+      'sidebar-collapsed',
+      sidebarCollapsed,
+    );
+    const button = query('#sidebar-toggle');
+    const label = sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar';
+    button.setAttribute('aria-expanded', String(!sidebarCollapsed));
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.textContent = sidebarCollapsed ? '»' : '«';
+    try {
+      localStorage.setItem(
+        'commonroom.sidebarCollapsed',
+        String(sidebarCollapsed),
+      );
+    } catch {
+      // The preference still applies for this session.
+    }
+  };
+}
+
 function bind() {
+  bindSidebarToggle();
   query('#edit-profile').onclick = editProfile;
   if (window.commonroomServer) {
     query('#account-settings').onclick = window.commonroomServer.accountDialog;

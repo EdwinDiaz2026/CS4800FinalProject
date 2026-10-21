@@ -227,3 +227,20 @@ body:has(.auth-shell){overflow:auto;height:auto;min-height:100dvh}
 .connection-share{padding:0 30px}.connection-share p{font-size:12px}
 .auth-shell .text-button{margin-right:12px}
 #connection-link{width:100%}
+
+/* Desktop sidebar preference; narrow screens retain their compact navigation. */
+.sidebar-toggle{align-self:flex-end;display:flex;align-items:center;justify-content:center;width:32px;height:32px;border:1px solid var(--line);border-radius:7px;margin:-18px 0 10px;font-size:22px;flex-shrink:0}
+.sidebar-toggle:hover{background:var(--line)}
+@media(min-width:721px){
+  .sidebar.sidebar-collapsed{width:76px;padding-left:10px;padding-right:10px;overflow-y:auto}
+  .sidebar-collapsed .sidebar-toggle{align-self:center}
+  .sidebar-collapsed .brand{font-size:0;justify-content:center;margin:0 0 24px}
+  .sidebar-collapsed .logo{margin-right:0;flex-shrink:0}
+  .sidebar-collapsed .brand-dot,.sidebar-collapsed .workspace-copy,.sidebar-collapsed .workspace-chevron,.sidebar-collapsed .nav-label,.sidebar-collapsed .count,.sidebar-collapsed .sidebar-bottom>p,.sidebar-collapsed .local-badge,.sidebar-collapsed .profile>div{display:none}
+  .sidebar-collapsed .workspace{justify-content:center;padding:12px 0 20px}
+  .sidebar-collapsed .nav,.sidebar-collapsed .conversation{font-size:0;gap:0;justify-content:center;padding:12px 0}
+  .sidebar-collapsed .section-label{font-size:0;justify-content:center;padding:0;margin:18px 0 6px;border-top:1px solid var(--line)}
+  .sidebar-collapsed .section-label button{font-size:22px}
+  .sidebar-collapsed .profile{justify-content:center;padding:18px 0}
+}
+@media(max-width:720px){.sidebar-toggle{display:none}}

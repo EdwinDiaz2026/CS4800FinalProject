@@ -26,6 +26,11 @@ test('existing screens retain markup apart from added navigation controls', asyn
     }
     const originalMarkup = markup
       .replace(
+        /<aside id="workspace-sidebar" class="sidebar">/,
+        '<aside class="sidebar">',
+      )
+      .replace(/<button id="sidebar-toggle"[^>]*>.*?<\/button>/, '')
+      .replace(
         /<button data-tab="meetings"[^>]*>Meetings <span>.*?<\/span><\/button>/,
         '',
       )
