@@ -26,6 +26,10 @@ test('existing screens retain markup apart from added navigation controls', asyn
     }
     const originalMarkup = markup
       .replace(
+        /<a class="profile profile-settings-link"[^>]*>(.*?)<\/a>/s,
+        '<div class="profile">$1</div>',
+      )
+      .replace(
         /<aside id="workspace-sidebar" class="sidebar">/,
         '<aside class="sidebar">',
       )
@@ -118,7 +122,11 @@ test('hosted workspace renders account IDs as profiles with account controls', a
   assert.match(screens.hostedChat, /Real Colleague/);
   assert.match(screens.hostedChat, /Real Student/);
   assert.match(screens.hostedChat, /Hello from another account/);
-  assert.match(screens.hostedChat, /id="account-settings"/);
+  assert.match(screens.hostedChat, /href="#settings\/profile"/);
+  assert.doesNotMatch(
+    screens.hostedChat,
+    /id="account-settings"|id="edit-profile"/,
+  );
   assert.doesNotMatch(screens.hostedChat, /<strong>Alex Morgan/);
 });
 

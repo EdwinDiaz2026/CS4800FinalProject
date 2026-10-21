@@ -1032,7 +1032,41 @@ function eventCard(event, compact = false) {
   ].join('');
 }
 
+function settingsSection() {
+  const hash = window.location?.hash;
+  return hash === '#settings/profile'
+    ? 'profile'
+    : hash === '#settings/account'
+      ? 'account'
+      : '';
+}
+
+function renderSettings(section) {
+  query('#app').innerHTML = `<aside class="settings-sidebar">
+    <a class="settings-back" href="#">← Back to workspace</a>
+    <h2>Settings</h2>
+    <nav aria-label="Settings">
+      <a href="#settings/profile" ${section === 'profile' ? 'aria-current="page"' : ''}>Profile</a>
+      <a href="#settings/account" ${section === 'account' ? 'aria-current="page"' : ''}>Account</a>
+    </nav>
+    </aside><main class="settings-main"><header><h1>${section === 'profile' ? 'Your profile' : 'Account & organizations'}</h1>
+    <p>${section === 'profile' ? 'Choose how you appear to other people.' : 'Manage your organizations, password, and sign-in.'}</p></header>
+    <div id="settings-content"></div></main>`;
+  if (section === 'profile') {
+    editProfile(query('#settings-content'));
+  } else if (window.commonroomServer) {
+    window.commonroomServer.accountDialog(query('#settings-content'));
+  } else {
+    query('#settings-content').innerHTML =
+      '<p>This is a local demo. Account management is available when signed in to the hosted app.</p>';
+  }
+}
+
 function render() {
+  if (settingsSection()) {
+    renderSettings(settingsSection());
+    return;
+  }
   activeFileViewer?.close();
   clearFilePreviews();
   const conversation = currentConversation();
@@ -1067,10 +1101,10 @@ function render() {
     'aria-label="New direct message">+</button></div>',
     `${renderDirectMessageLinks()}<div class="sidebar-bottom"><div `,
     'class="local-badge"><span></span> LOCAL PROTOTYPE</div><p>Your ',
-    'space to stay in sync.</p><div class="profile">',
+    'space to stay in sync.</p><a class="profile profile-settings-link" href="#settings/profile" aria-label="Open profile and account settings" title="Profile and account settings">',
     `${avatar(people[0])}<div><strong>${escapeHtml(profile.displayName)}</strong><small>`,
     `${escapeHtml(profile.title || organization.name)}`,
-    '</small></div></div></div></aside><main><header ',
+    '</small></div></a></div></aside><main><header ',
     'class="topbar"><button class="mobile-menu" id="mobile-menu" ',
     'aria-label="Open conversations">☰</button><div ',
     `class="breadcrumb">${escapeHtml(workspaceName())}`,
@@ -1081,7 +1115,7 @@ function render() {
     'class="theme-control"><span>Theme</span><select ',
     'id="theme-select" aria-label="Theme" title="System follows your ',
     `device’s appearance">${renderThemeOptions()}`,
-    `</select></label><button class="profile-edit-button secondary" id="edit-profile" aria-haspopup="dialog">Profile</button>${window.commonroomServer ? '<button class="secondary" id="account-settings">Account</button><small id="sync-status" role="status">Connected</small>' : ''}</header>${renderMainContent(conversation)}`,
+    `</select></label>${window.commonroomServer ? '<small id="sync-status" role="status">Connected</small>' : ''}</header>${renderMainContent(conversation)}`,
     '</main>',
   ].join('');
   if (window.commonroomServer) {
@@ -1499,10 +1533,6 @@ function bindSidebarToggle() {
 
 function bind() {
   bindSidebarToggle();
-  query('#edit-profile').onclick = editProfile;
-  if (window.commonroomServer) {
-    query('#account-settings').onclick = window.commonroomServer.accountDialog;
-  }
   bindMeetingStatus();
   bindDeleteFile();
   bindExpandFile();
@@ -2007,10 +2037,17 @@ function deleteEventDialog(eventId) {
   };
 }
 
-function editProfile() {
+function editProfile(target) {
   let draftPhoto = profile.photo;
   let photoVersion = 0;
-  dialog(
+  const showProfile = (title, content) => {
+    if (target) {
+      target.innerHTML = content;
+    } else {
+      dialog(title, content);
+    }
+  };
+  showProfile(
     'Your profile',
     `<form id="profile-form">
     <div class="profile-preview" id="profile-preview"></div>
@@ -2024,7 +2061,7 @@ function editProfile() {
       )
       .join('')}</select></label>
     <label>Profile photo<input id="profile-photo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="profile-photo-help"></label>
-    <p class="muted" id="profile-photo-help">JPG, PNG, or WebP, up to 5 MB. Photos are cropped to a square and saved on this browser.</p>
+    <p class="muted" id="profile-photo-help">JPG, PNG, or WebP, up to 5 MB. Photos are cropped to a square.</p>
     <button class="secondary" id="remove-profile-photo" type="button">Remove photo</button>
     <p class="muted">Your profile applies across your organizations. Your role here is a display label; it does not change your permissions.</p>
     <p id="profile-error" class="file-error" role="alert"></p>
@@ -2077,7 +2114,13 @@ function editProfile() {
     error.textContent = '';
     updatePreview();
   };
-  query('#cancel-profile').onclick = () => query('#dialog').close();
+  query('#cancel-profile').onclick = () => {
+    if (target) {
+      window.location.hash = '';
+    } else {
+      query('#dialog').close();
+    }
+  };
   form.onsubmit = async event => {
     event.preventDefault();
     if (save.disabled) {
@@ -2103,7 +2146,7 @@ function editProfile() {
 
 if (window.commonroomServer) {
   window.commonroomServer.onRefresh = data => {
-    if (document.querySelector('dialog[open]')) {
+    if (settingsSection() || document.querySelector('dialog[open]')) {
       return;
     }
     const activeId = organization.id;
@@ -2131,3 +2174,5 @@ if (window.commonroomServer) {
     render();
   };
 }
+
+window.addEventListener?.('hashchange', () => render());

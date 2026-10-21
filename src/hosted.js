@@ -109,8 +109,8 @@ function save(data) {
   return queue;
 }
 
-function accountDialog() {
-  const dialog = document.querySelector('#dialog');
+function accountDialog(target) {
+  const dialog = target || document.querySelector('#dialog');
   dialog.innerHTML = `<div class="dialog-title"><h2>Account & organizations</h2><button id="account-close" class="icon-button" aria-label="Close">×</button></div>
     <form id="invite-user"><label>Invite to an organization<select name="organization">${window.commonroomServer.data.organizations
       .filter(org => org.role === 'owner' && org.kind !== 'personal')
@@ -127,8 +127,12 @@ function accountDialog() {
     !window.commonroomServer.data.organizations.some(
       org => org.role === 'owner' && org.kind !== 'personal',
     );
-  dialog.showModal();
-  document.querySelector('#account-close').onclick = () => dialog.close();
+  if (target) {
+    target.querySelector('.dialog-title').remove();
+  } else {
+    dialog.showModal();
+    document.querySelector('#account-close').onclick = () => dialog.close();
+  }
   for (const [id, endpoint] of [
     ['invite-user', 'invite'],
     ['create-organization', 'organization'],
@@ -240,8 +244,27 @@ function signupForm() {
 
 async function connectionDialog() {
   const dialog = document.querySelector('#dialog');
-  dialog.innerHTML =
-    '<div class="dialog-title"><h2>Add connection</h2><button id="connection-close" class="icon-button" aria-label="Close">×</button></div><p>Anyone you share your link or code with can add you as a connection and start a private conversation. They connect only with you, not with your other connections. Your other connections, conversations, and organizations stay private.</p><label>Shareable link<input id="connection-link" readonly></label><label>Your connection code<input id="connection-code" readonly></label><div class="event-popup-actions"><button class="secondary" id="copy-code" disabled>Copy code</button><button class="primary" id="copy-connection" disabled>Copy link</button><button class="secondary" id="rotate-connection">Replace link and code</button></div><p id="connection-status" role="status"></p><form id="add-by-code"><label>Enter someone else’s code<input name="code" required maxlength="100" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"></label><button class="primary">Add connection</button><p id="code-status" role="alert"></p></form>';
+  dialog.innerHTML = `<div class="connection-dialog">
+    <div class="dialog-title"><h2>Add connection</h2><button id="connection-close" class="icon-button" aria-label="Close">×</button></div>
+    <section class="connection-dialog-section" aria-labelledby="share-details-title">
+      <h3 id="share-details-title">Share your details</h3>
+      <p class="connection-help">Send your link or code to someone to start a private conversation.</p>
+      <label for="connection-link">Your connection link</label>
+      <div class="connection-copy-row"><input id="connection-link" readonly><button class="secondary" id="copy-connection" disabled>Copy link</button></div>
+      <label for="connection-code">Your connection code</label>
+      <div class="connection-copy-row"><input id="connection-code" readonly spellcheck="false"><button class="secondary" id="copy-code" disabled>Copy code</button></div>
+      <div class="connection-replace"><button class="text-button" id="rotate-connection">Replace link and code</button><p class="connection-help">Replaces your current sharing details. Existing connections stay intact.</p></div>
+      <p id="connection-status" role="status"></p>
+    </section>
+    <form id="add-by-code" class="connection-dialog-section" aria-labelledby="enter-code-title">
+      <h3 id="enter-code-title">Have someone’s code?</h3>
+      <label for="other-connection-code">Enter their connection code</label>
+      <input id="other-connection-code" name="code" required maxlength="100" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX">
+      <p id="code-status" role="alert"></p>
+      <button class="primary">Add connection</button>
+    </form>
+    <p class="connection-privacy">Only you connect with this person. Your other connections and conversations stay private.</p>
+    </div>`;
   dialog.showModal();
   document.querySelector('#connection-close').onclick = () => dialog.close();
   const update = async rotate => {
