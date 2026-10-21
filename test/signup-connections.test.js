@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {PGlite} from '@electric-sql/pglite';
 import {migrate} from '../server/production/database.js';
+import {createPersonalGroup} from '../server/production/personal.js';
 import {createApi} from '../server/production/api.js';
 import {
   connectionLink,
@@ -210,6 +211,73 @@ test('two people using the same link remain separate private connections', async
         0,
       );
     }
+  } finally {
+    await f.pg.close();
+  }
+});
+
+test('personal groups include only selected connections without connecting members', async () => {
+  const f = await fixture();
+  try {
+    const [owner, alice, bob, excluded] = Array.from({length: 4}, () =>
+      randomUUID(),
+    );
+    for (const id of [owner, alice, bob, excluded]) {
+      await f.pg.query(
+        'INSERT INTO users(id,email,password,profile) VALUES($1,$2,$3,$4)',
+        [id, id + '@example.com', 'unused', {displayName: id}],
+      );
+    }
+    const link = await connectionLink(f.database, owner, 'https://example.com');
+    const token = new URL(link.link).searchParams.get('connect');
+    for (const id of [alice, bob, excluded]) {
+      await connectAccount(f.database, id, token);
+    }
+    await assert.rejects(
+      createPersonalGroup(f.database, alice, {
+        name: 'Unauthorized',
+        members: [bob],
+      }),
+      {status: 403},
+    );
+    await assert.rejects(
+      createPersonalGroup(f.database, owner, {name: 'Empty', members: []}),
+      {status: 400},
+    );
+    const group = await createPersonalGroup(f.database, owner, {
+      name: 'Weekend plans',
+      members: [alice, bob, alice],
+    });
+    const api = createApi(f.database, 'https://example.com');
+    for (const actor of [owner, alice, bob]) {
+      const data = await api.bootstrap(actor);
+      const workspace = data.organizations.find(
+        item => item.id === group.organization,
+      );
+      assert.equal(workspace.kind, 'personal-chat');
+      assert.deepEqual(workspace.people.sort(), [owner, alice, bob].sort());
+      assert.deepEqual(workspace.state.conversations[0].moderators, [owner]);
+    }
+    const outsider = await api.bootstrap(excluded);
+    assert.ok(
+      !outsider.organizations.some(item => item.id === group.organization),
+    );
+    assert.equal(
+      (
+        await f.pg.query('SELECT * FROM memberships WHERE organization=$1', [
+          group.organization,
+        ])
+      ).rows.length,
+      3,
+    );
+    assert.deepEqual(
+      (await connectionList(f.database, alice)).map(item => item.id),
+      [owner],
+    );
+    assert.deepEqual(
+      (await connectionList(f.database, bob)).map(item => item.id),
+      [owner],
+    );
   } finally {
     await f.pg.close();
   }

@@ -1061,7 +1061,7 @@ function render() {
     `${page === 'calendar' ? 'active' : ''}`,
     '" data-page="calendar"><span>▦</span> My calendar</button><div ',
     'class="section-label">GROUPS <button data-new="group" ',
-    `aria-label="Create group"${isPersonal() ? ' hidden' : ''}>+</button></div>`,
+    'aria-label="Create group">+</button></div>',
     `${renderGroupLinks()}`,
     '<div class="section-label">DIRECT MESSAGES <button data-new="dm" ',
     'aria-label="New direct message">+</button></div>',
@@ -1363,7 +1363,50 @@ function addEvent(scheduleMeeting = false) {
   };
 }
 
+function newPersonalGroup() {
+  const contacts = window.commonroomServer.data.connections || [];
+  dialog(
+    'Create a personal group',
+    `<form id="personal-group-form">
+    ${renderGroupFields('group')}
+    <fieldset><legend>Add connections</legend>
+    ${contacts.map(contact => `<label class="check"><input type="checkbox" name="member" value="${escapeHtml(contact.id)}">${escapeHtml(displayName(contact.id))}</label>`).join('')}
+    </fieldset>
+    <p class="muted">Only you and the people you select can see this group. Members do not automatically become personal connections.</p>
+    ${contacts.length ? '' : '<p>Share your connection link to add people first.</p>'}
+    <p id="personal-group-error" role="alert"></p>
+    <button class="primary" ${contacts.length ? '' : 'disabled'}>Create group</button>
+    </form>`,
+  );
+  query('#personal-group-form').onsubmit = async event => {
+    event.preventDefault();
+    const form = new FormData(event.target);
+    const button = event.target.querySelector('button');
+    button.disabled = true;
+    try {
+      await window.commonroomServer.flush();
+      const result = await window.commonroomServer.request('personal-group', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: form.get('name'),
+          description: form.get('description'),
+          members: form.getAll('member'),
+        }),
+      });
+      window.location.href =
+        '/app?organization=' + encodeURIComponent(result.organization);
+    } catch (error) {
+      query('#personal-group-error').textContent = error.message;
+      button.disabled = false;
+    }
+  };
+}
+
 function newConversation(type) {
+  if (isPersonal() && type === 'group') {
+    newPersonalGroup();
+    return;
+  }
   if (isPersonal() && type === 'dm') {
     page = 'connections';
     render();
@@ -1626,7 +1669,7 @@ function bindMobileMenu() {
             render();
           }),
       );
-      query('#mobile-group').hidden = isPersonal();
+
       query('#mobile-group').onclick = () => {
         query('#dialog').close();
         newConversation('group');

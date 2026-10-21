@@ -1,4 +1,4 @@
-import {ensurePersonalWorkspace} from './personal.js';
+import {ensurePersonalWorkspace, createPersonalGroup} from './personal.js';
 import {connectionList, connectionLink, connectAccount} from './connections.js';
 import {randomUUID} from 'node:crypto';
 import {
@@ -102,7 +102,8 @@ export function createApi(database, origin, {serverless = false} = {}) {
         kind:
           org.id === personalId
             ? 'personal'
-            : connections.some(item => item.organization === org.id)
+            : org.state.personalGroup ||
+                connections.some(item => item.organization === org.id)
               ? 'personal-chat'
               : 'organization',
         name: connections.find(item => item.organization === org.id)
@@ -248,6 +249,15 @@ export function createApi(database, origin, {serverless = false} = {}) {
           response,
           200,
           await connectAccount(database, user.id, data.token),
+        );
+        return true;
+      }
+      if (route === 'personal-group' && request.method === 'POST') {
+        const data = await json(request);
+        reply(
+          response,
+          201,
+          await createPersonalGroup(database, user.id, data),
         );
         return true;
       }
