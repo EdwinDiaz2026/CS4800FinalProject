@@ -1,3 +1,4 @@
+import {captureChatScroll, restoreChatScroll} from './chat-scroll.js';
 import {
   loadProfile,
   saveProfile,
@@ -2184,6 +2185,8 @@ if (window.commonroomServer) {
       return;
     }
     const activeId = organization.id;
+    const activeConversation = selected;
+    const scrollPosition = captureChatScroll(query('#message-list'));
     Object.assign(organizations, data);
     organization = selectOrganization(
       organizations,
@@ -2206,6 +2209,9 @@ if (window.commonroomServer) {
       return;
     }
     render();
+    if (organization.id === activeId && selected === activeConversation) {
+      restoreChatScroll(query('#message-list'), scrollPosition);
+    }
   };
 }
 
