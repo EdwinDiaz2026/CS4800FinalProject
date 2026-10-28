@@ -155,6 +155,10 @@ test('connection links are mutual, idempotent, revocable, and do not grant organ
       'personal-chat',
     );
     assert.ok(owner.organizations.some(item => item.id === school));
+    assert.equal(
+      owner.organizations.find(item => item.id === school).memberRoles[ids[0]],
+      'owner',
+    );
     assert.ok(
       !other.organizations.some(
         item => item.id === owner.personalId || item.id === school,

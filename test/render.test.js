@@ -282,3 +282,46 @@ test('organization Add connection is limited to administrators', async () => {
     );
   }
 });
+
+test('Colleagues includes the viewer and every organization member with their roles', async () => {
+  const data = {
+    actor: 'viewer',
+    activeId: 'org',
+    connections: [],
+    profiles: {
+      viewer: {displayName: 'Current User', title: 'Student', color: 'default'},
+      admin: {
+        displayName: 'Team Lead',
+        title: 'Project manager',
+        color: 'default',
+      },
+      outside: {displayName: 'Outside Contact', color: 'default'},
+    },
+    organizations: [
+      {
+        id: 'org',
+        kind: 'organization',
+        name: 'School',
+        role: 'member',
+        memberRoles: {viewer: 'member', admin: 'owner'},
+        people: ['viewer', 'admin'],
+        state: {conversations: [], messages: [], events: []},
+      },
+    ],
+  };
+  const screens = await renderScreens(
+    new URL('../src/app.js', import.meta.url),
+    undefined,
+    data,
+  );
+  const markup = screens.hostedConnections;
+  assert.match(markup, /<h1>Colleagues<\/h1>/);
+  assert.match(markup, /aria-label="Colleagues"/);
+  assert.match(markup, /2 colleagues/);
+  assert.match(markup, /Current User/);
+  assert.match(markup, /\(you\)/);
+  assert.match(markup, /Member · Student/);
+  assert.match(markup, /Administrator · Project manager/);
+  assert.match(markup, /data-contact="admin"/);
+  assert.doesNotMatch(markup, /data-contact="viewer"|Outside Contact/);
+});

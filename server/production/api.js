@@ -92,7 +92,7 @@ export function createApi(database, origin, {serverless = false} = {}) {
     );
     for (const org of orgs.rows) {
       const members = await database.query(
-        'SELECT u.id,u.profile FROM users u JOIN memberships m ON m.account=u.id WHERE m.organization=$1 ORDER BY u.id',
+        'SELECT u.id,u.profile,m.role FROM users u JOIN memberships m ON m.account=u.id WHERE m.organization=$1 ORDER BY u.id',
         [org.id],
       );
       members.rows.forEach(user => {
@@ -115,6 +115,9 @@ export function createApi(database, origin, {serverless = false} = {}) {
             ? 'Your private calendar and personal connections'
             : 'Your shared workspace',
         role: org.role,
+        memberRoles: Object.fromEntries(
+          members.rows.map(user => [user.id, user.role]),
+        ),
         people: [
           actor,
           ...members.rows.map(user => user.id).filter(id => id !== actor),

@@ -337,12 +337,38 @@ function contactIds() {
   if (window.commonroomServer) {
     return isPersonal()
       ? (window.commonroomServer.data.connections || []).map(item => item.id)
-      : people.slice(1);
+      : people;
   }
-  return people.slice(1);
+  return people;
+}
+
+function directoryLabel() {
+  return isPersonal() ? 'Connections' : 'Colleagues';
+}
+
+function renderColleagueList() {
+  return people
+    .map(id => {
+      const memberProfile =
+        id === people[0] ? profile : window.commonroomServer?.data.profiles[id];
+      const role =
+        organization.memberRoles?.[id] ||
+        (id === people[0] ? organization.role : 'member');
+      const roleLabel = role === 'owner' ? 'Administrator' : 'Member';
+      return `<article class="connection-row" role="listitem" data-person="${escapeHtml(displayName(id).toLowerCase())}">
+      <button class="connection-avatar-link" data-view-profile="${escapeHtml(id)}" aria-label="View ${escapeHtml(displayName(id))} profile">${avatar(id)}</button>
+      <div class="connection-info"><h2><button class="connection-name-link" data-view-profile="${escapeHtml(id)}">${escapeHtml(displayName(id))}</button>${id === people[0] ? ' <span class="colleague-you">(you)</span>' : ''}</h2>
+      <p class="colleague-role">${roleLabel}${memberProfile?.title ? ' · ' + escapeHtml(memberProfile.title) : ''}</p></div>
+      ${id === people[0] ? '' : `<button class="primary" data-contact="${escapeHtml(id)}" aria-label="Message ${escapeHtml(displayName(id))}">Message ↗</button>`}
+      </article>`;
+    })
+    .join('');
 }
 
 function renderConnectionList() {
+  if (!isPersonal()) {
+    return renderColleagueList();
+  }
   return contactIds()
     .map(name => {
       const groups = state.conversations.filter(
@@ -1132,8 +1158,8 @@ function render() {
     'aria-hidden="true">⌄</span></button><div ',
     'class="nav-label">WORKSPACE</div><button class="nav ',
     `${page === 'connections' ? 'active' : ''}`,
-    '" data-page="connections" aria-label="Connections" ',
-    'title="Connections"><span>♧</span> Connections <span ',
+    `" data-page="connections" aria-label="${directoryLabel()}" `,
+    `title="${directoryLabel()}"><span>♧</span> ${directoryLabel()} <span `,
     `class="count">${contactIds().length}`,
     '</span></button><button class="nav ',
     `${page === 'calendar' ? 'active' : ''}`,
@@ -1153,7 +1179,7 @@ function render() {
     'aria-label="Open conversations">☰</button><div ',
     `class="breadcrumb">${escapeHtml(workspaceName())}`,
     ' <span>/</span> ',
-    `${page === 'calendar' ? 'My calendar' : page === 'connections' ? 'Connections' : 'Messages'}`,
+    `${page === 'calendar' ? 'My calendar' : page === 'connections' ? directoryLabel() : 'Messages'}`,
     '</div><span class="demo-note">Demo workspace · saved on this ',
     `browser</span>${window.commonroomServer ? '<small id="sync-status" role="status">Connected</small>' : ''}</header>${renderMainContent(conversation)}`,
     '</main>',
@@ -1179,20 +1205,19 @@ function connections() {
   return [
     '<section class="connections-page"><div ',
     'class="page-heading"><div><span class="eyebrow">YOUR PEOPLE, IN ',
-    'ONE PLACE</span><h1>Connections</h1><p>Stay connected with the ',
-    'people you study and work with.</p></div><span ',
+    `ONE PLACE</span><h1>${directoryLabel()}</h1><p>${isPersonal() ? 'Stay connected with the people you study and work with.' : 'Everyone in your organization, and their roles.'}</p></div><span `,
     `class="connection-total">${contactIds().length}`,
-    ' connections</span></div>',
+    ` ${isPersonal() ? 'connections' : 'colleagues'}</span></div>`,
     window.commonroomServer && (isPersonal() || organization.role === 'owner')
       ? `<div class="connection-share"><button class="primary" id="share-connection">Add connection</button><p class="muted">${isPersonal() ? 'Use a link or code to connect outside your organizations. Find those conversations in Personal.' : 'Invite people to this organization from Account settings.'}</p></div>`
       : '',
     '<div class="connections-content"><label ',
-    'class="connections-search">Search connections<input ',
+    `class="connections-search">Search ${directoryLabel().toLowerCase()}<input `,
     'id="connection-search" type="search" placeholder="Search by ',
     'name" autocomplete="off"></label><div class="connection-list" ',
     `role="list">${renderConnectionList()}`,
     '</div><p id="connections-empty" class="empty" hidden>No ',
-    'connections match that name.</p><p class="muted ',
+    `${directoryLabel().toLowerCase()} match that name.</p><p class="muted `,
     'connections-note">These are your demo connections. Real ',
     'connection requests and invitations will be available when ',
     'accounts are added.</p></div></section>',
