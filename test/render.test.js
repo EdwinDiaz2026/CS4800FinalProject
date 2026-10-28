@@ -25,6 +25,10 @@ test('existing screens retain markup apart from added navigation controls', asyn
       continue;
     }
     const originalMarkup = markup
+      .replace(
+        /<button class="delete-message text-button"[^>]*>Delete<\/button>/g,
+        '',
+      )
       .replace(/ data-message-id="[^"]*"/g, '')
       .replace(
         /<button class="connection-avatar-link"[^>]*>(.*?)<\/button>/gs,
@@ -149,6 +153,7 @@ test('new account has an empty workspace and a shareable connection action', asy
     organizations: [
       {
         id: 'personal',
+        kind: 'personal',
         name: 'My workspace',
         people: [actor],
         state: {conversations: [], messages: [], events: []},
@@ -246,4 +251,34 @@ test('Personal lists outside connections and their DMs without organization chat
     /data-conversation="school-group"/,
   );
   assert.match(screens.hostedConnections, /1 connections/);
+});
+
+test('organization Add connection is limited to administrators', async () => {
+  for (const role of ['owner', 'member']) {
+    const data = {
+      actor: 'me',
+      activeId: 'school',
+      connections: [],
+      profiles: {me: {displayName: 'Me', color: 'default'}},
+      organizations: [
+        {
+          id: 'school',
+          kind: 'organization',
+          role,
+          name: 'School',
+          people: ['me'],
+          state: {conversations: [], messages: [], events: []},
+        },
+      ],
+    };
+    const screens = await renderScreens(
+      new URL('../src/app.js', import.meta.url),
+      undefined,
+      data,
+    );
+    assert.equal(
+      screens.hostedConnections.includes('id="share-connection"'),
+      role === 'owner',
+    );
+  }
 });

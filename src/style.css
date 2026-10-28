@@ -309,3 +309,5 @@ body:has(.auth-shell){overflow:auto;height:auto;min-height:100dvh}
 .appearance-settings select{width:100%;max-width:320px;padding:12px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit}
 .appearance-settings p{font-size:13px;line-height:1.7;margin:16px 0 0}
 @media(max-width:720px){.settings-sidebar nav{flex-wrap:wrap}}
+
+.message-meta .delete-message{margin-left:auto;font-size:11px;padding:4px 8px;border-radius:5px}.delete-message:hover{background:var(--line)}

@@ -234,8 +234,18 @@ export async function applyChanges(
         const chat = updated.conversations.find(
           item => item.id === (existing || next)?.conversation,
         );
-        if (!member(chat, actor) || !next) {
+        if (!member(chat, actor)) {
           fail(403, 'Conversation access denied.');
+        }
+        if (!next) {
+          if (!old || !(existing.author === actor || moderator(chat, actor))) {
+            fail(
+              403,
+              'Only the sender or group moderators can delete messages.',
+            );
+          }
+          updated.messages = updated.messages.filter(item => item.id !== id);
+          continue;
         }
         if (old) {
           const {

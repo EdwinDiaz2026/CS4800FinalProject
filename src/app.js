@@ -365,6 +365,17 @@ function renderConnectionList() {
     .join('');
 }
 
+function canDeleteMessage(message) {
+  const chat = state.conversations.find(
+    item => item.id === message.conversation,
+  );
+  return (
+    chat?.members.includes(people[0]) &&
+    (message.author === people[0] ||
+      (chat.type === 'group' && chat.moderators?.includes(people[0])))
+  );
+}
+
 function renderMessageList(messages) {
   return messages.length
     ? messages
@@ -374,7 +385,7 @@ function renderMessageList(messages) {
             '<div class="message-body"><div class="message-meta"><strong>',
             `${escapeHtml(displayName(message.author))}</strong>`,
             `${message.author === people[0] ? '<span class="you">you</span>' : ''}`,
-            `<time>${message.time}</time></div><p>${escapeHtml(message.text)}`,
+            `<time>${message.time}</time>${canDeleteMessage(message) ? `<button class="delete-message text-button" data-delete-message="${escapeHtml(message.id)}" aria-label="Delete message">Delete</button>` : ''}</div><p>${escapeHtml(message.text)}`,
             `</p>${message.eventId ? sharedEventCard(message) : ''}`,
             `${(message.attachments || []).map(fileCard).join('')}`,
             `${message.deletedFileCount ? '<p class="deleted-file-note">Shared file deleted</p>' : ''}`,
@@ -1172,8 +1183,8 @@ function connections() {
     'people you study and work with.</p></div><span ',
     `class="connection-total">${contactIds().length}`,
     ' connections</span></div>',
-    window.commonroomServer
-      ? '<div class="connection-share"><button class="primary" id="share-connection">Add connection</button><p class="muted">Use a link or code to connect outside your organizations. Find those conversations in Personal.</p></div>'
+    window.commonroomServer && (isPersonal() || organization.role === 'owner')
+      ? `<div class="connection-share"><button class="primary" id="share-connection">Add connection</button><p class="muted">${isPersonal() ? 'Use a link or code to connect outside your organizations. Find those conversations in Personal.' : 'Invite people to this organization from Account settings.'}</p></div>`
       : '',
     '<div class="connections-content"><label ',
     'class="connections-search">Search connections<input ',
@@ -1612,6 +1623,7 @@ function bind() {
   bindSidebarToggle();
   bindMeetingStatus();
   bindDeleteFile();
+  bindDeleteMessage();
   bindExpandFile();
   bindFilePreviews();
   bindDownloadFile();
@@ -1634,6 +1646,50 @@ function bind() {
   bindAddEvent();
   bindCalendarNavigation();
   bindComposer();
+}
+
+function bindDeleteMessage() {
+  document.querySelectorAll('[data-delete-message]').forEach(button => {
+    button.onclick = () => {
+      const message = state.messages.find(
+        item => item.id === button.dataset.deleteMessage,
+      );
+      if (!message || !canDeleteMessage(message)) {
+        return;
+      }
+      dialog(
+        'Delete message?',
+        '<p>This removes the message and its shared files from this conversation for everyone. Calendar events and existing calendar copies stay.</p><p id="delete-message-error" role="alert"></p><div class="event-popup-actions"><button class="secondary" id="cancel-message-delete">Cancel</button><button class="primary danger" id="confirm-message-delete">Delete message</button></div>',
+      );
+      query('#cancel-message-delete').onclick = () => query('#dialog').close();
+      query('#confirm-message-delete').onclick = async () => {
+        const target = state;
+        const index = target.messages.indexOf(message);
+        const orgId = organization.id;
+        query('#confirm-message-delete').disabled = true;
+        target.messages.splice(index, 1);
+        try {
+          await saveOrganizations(localStorage, organizations);
+        } catch (error) {
+          target.messages.splice(index, 0, message);
+          query('#delete-message-error').textContent =
+            error.message || 'Could not delete message.';
+          query('#confirm-message-delete').disabled = false;
+          return;
+        }
+        query('#dialog').close();
+        render();
+        toast('Message deleted');
+        if (!window.commonroomServer && message.attachments?.length) {
+          void discardFiles(
+            orgId,
+            message.conversation,
+            message.attachments,
+          ).catch(() => {});
+        }
+      };
+    };
+  });
 }
 
 function bindDeleteFile() {
@@ -1746,8 +1802,13 @@ function bindContactMessages() {
 
 function bindConnectionSearch() {
   if (query('#share-connection')) {
-    query('#share-connection').onclick = () =>
-      window.commonroomServer.connectionDialog();
+    query('#share-connection').onclick = () => {
+      if (isPersonal()) {
+        window.commonroomServer.connectionDialog();
+      } else if (organization.role === 'owner') {
+        window.location.hash = '#settings/account';
+      }
+    };
   }
   if (query('#connection-search')) {
     query('#connection-search').oninput = event => {

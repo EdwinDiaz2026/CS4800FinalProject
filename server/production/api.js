@@ -431,6 +431,24 @@ export function createApi(database, origin, {serverless = false} = {}) {
               return found.rows[0].metadata;
             },
           );
+          const removedFiles = locked.state.messages
+            .filter(
+              message => !updated.messages.some(item => item.id === message.id),
+            )
+            .flatMap(message => message.attachments || [])
+            .filter(
+              file =>
+                !updated.messages.some(message =>
+                  message.attachments?.some(item => item.id === file.id),
+                ),
+            )
+            .map(file => file.id);
+          if (removedFiles.length) {
+            await client.query(
+              'DELETE FROM uploads WHERE organization=$1 AND id=ANY($2::uuid[])',
+              [orgId, removedFiles],
+            );
+          }
           await client.query('UPDATE organizations SET state=$1 WHERE id=$2', [
             updated,
             orgId,
