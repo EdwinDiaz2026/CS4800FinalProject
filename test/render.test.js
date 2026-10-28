@@ -25,6 +25,7 @@ test('existing screens retain markup apart from added navigation controls', asyn
       continue;
     }
     const originalMarkup = markup
+      .replace(/ data-message-id="[^"]*"/g, '')
       .replace(
         /<button class="connection-avatar-link"[^>]*>(.*?)<\/button>/gs,
         '$1',
@@ -228,6 +229,11 @@ test('Personal lists outside connections and their DMs without organization chat
     undefined,
     data,
   );
+  assert.deepEqual(
+    screens.shareDestinations.map(item => item.id),
+    ['outside-dm'],
+  );
+  assert.equal(screens.shareDestinations[0].workspace, 'pair');
   assert.match(screens.hostedConnections, /Outside Friend/);
   assert.match(screens.hostedConnections, /data-view-profile="friend"/);
   assert.match(screens.connectionProfile, /Student &amp; worker/);

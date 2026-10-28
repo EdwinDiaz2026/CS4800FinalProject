@@ -1,6 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import {webcrypto} from 'node:crypto';
+import * as scrolling from '../../src/chat-scroll.js';
 import * as profiles from '../../src/profile.js';
 import * as meetings from '../../src/meetings.js';
 import * as files from '../../src/files.js';
@@ -57,6 +58,7 @@ export async function renderScreens(sourcePath, profileValue, hostedData) {
 
   const context = vm.createContext({
     ...files,
+    ...scrolling,
     ...meetings,
     ...profiles,
     ...colors,
@@ -108,6 +110,11 @@ export async function renderScreens(sourcePath, profileValue, hostedData) {
     result.connectionProfile = vm.runInContext(
       'connectionProfileContent(contactIds()[0])',
       context,
+    );
+  }
+  if (hostedData) {
+    result.shareDestinations = JSON.parse(
+      vm.runInContext('JSON.stringify(eventShareDestinations())', context),
     );
   }
   return result;

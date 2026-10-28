@@ -1,3 +1,4 @@
+import {shareAcrossWorkspaces} from './event-sharing.js';
 import {ensurePersonalWorkspace, createPersonalGroup} from './personal.js';
 import {connectionList, connectionLink, connectAccount} from './connections.js';
 import {randomUUID} from 'node:crypto';
@@ -234,6 +235,15 @@ export function createApi(database, origin, {serverless = false} = {}) {
         return true;
       }
       const user = await authenticate(request);
+      if (route === 'share-event' && request.method === 'POST') {
+        const data = await json(request);
+        reply(
+          response,
+          201,
+          await shareAcrossWorkspaces(database, user.id, data),
+        );
+        return true;
+      }
       if (route === 'connection-link' && request.method === 'POST') {
         const data = await json(request);
         reply(

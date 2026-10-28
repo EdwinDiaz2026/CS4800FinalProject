@@ -1,3 +1,5 @@
+import {shareAcrossWorkspaces} from '../server/production/event-sharing.js';
+import {applyChanges} from '../server/production/state.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -296,6 +298,130 @@ test('personal groups include only selected connections without connecting membe
     assert.deepEqual(
       (await connectionList(f.database, bob)).map(item => item.id),
       [owner],
+    );
+  } finally {
+    await f.pg.close();
+  }
+});
+
+test('personal events share to DMs and groups without exposing the private calendar', async () => {
+  const f = await fixture();
+  try {
+    const [owner, recipient, outsider] = Array.from({length: 3}, () =>
+      randomUUID(),
+    );
+    for (const id of [owner, recipient, outsider]) {
+      await f.pg.query(
+        'INSERT INTO users(id,email,password,profile) VALUES($1,$2,$3,$4)',
+        [id, id + '@example.com', 'unused', {displayName: id}],
+      );
+    }
+    const api = createApi(f.database, 'https://example.com');
+    const personal = (await api.bootstrap(owner)).personalId;
+    const eventId = randomUUID();
+    const privateId = randomUUID();
+    const makeEvent = (id, title) => ({
+      id,
+      title,
+      scope: 'personal:' + owner,
+      date: '2026-11-01',
+      time: '15:00',
+      notes: 'Selected notes',
+      owner,
+      color: 'teal',
+    });
+    await f.pg.query('UPDATE organizations SET state=$2 WHERE id=$1', [
+      personal,
+      {
+        personalOwner: owner,
+        conversations: [],
+        messages: [],
+        events: [
+          makeEvent(eventId, 'Shared plans'),
+          makeEvent(privateId, 'Private plans'),
+        ],
+      },
+    ]);
+    const link = await connectionLink(f.database, owner, 'https://example.com');
+    const pair = await connectAccount(
+      f.database,
+      recipient,
+      new URL(link.link).searchParams.get('connect'),
+    );
+    const group = await createPersonalGroup(f.database, owner, {
+      name: 'Project',
+      members: [recipient],
+    });
+    const before = await api.bootstrap(owner);
+    const dm = before.organizations.find(item => item.id === pair.organization)
+      .state.conversations[0];
+    for (const target of [
+      {organization: pair.organization, conversation: dm.id},
+      group,
+    ]) {
+      const input = {
+        source: personal,
+        destination: target.organization,
+        eventId,
+        conversation: target.conversation,
+        allowCalendarAdd: true,
+      };
+      await assert.rejects(shareAcrossWorkspaces(f.database, outsider, input), {
+        status: 403,
+      });
+      await assert.rejects(
+        shareAcrossWorkspaces(f.database, recipient, input),
+        {status: 403},
+      );
+      await shareAcrossWorkspaces(f.database, owner, input);
+      const view = (await api.bootstrap(recipient)).organizations.find(
+        item => item.id === target.organization,
+      ).state;
+      assert.equal(view.events.length, 1);
+      assert.equal(view.events[0].title, 'Shared plans');
+      assert.equal(view.events[0].notes, 'Selected notes');
+      assert.equal(view.messages[0].allowCalendarAdd, true);
+      assert.ok(!view.events.some(event => event.id === privateId));
+      const stored = (
+        await f.pg.query('SELECT state FROM organizations WHERE id=$1', [
+          target.organization,
+        ])
+      ).rows[0].state;
+      if (target.organization === pair.organization) {
+        const after = structuredClone(view);
+        after.events.push({
+          ...view.events[0],
+          id: randomUUID(),
+          scope: 'personal',
+          sourceEventId: view.events[0].id,
+        });
+        const updated = await applyChanges(
+          stored,
+          view,
+          after,
+          recipient,
+          [owner, recipient],
+          () => {},
+        );
+        assert.ok(
+          updated.events.some(event => event.scope === 'personal:' + recipient),
+        );
+      }
+    }
+    const hidden = await api.bootstrap(outsider);
+    assert.ok(
+      !hidden.organizations.some(
+        item =>
+          item.id === personal ||
+          item.id === pair.organization ||
+          item.id === group.organization,
+      ),
+    );
+    assert.equal(
+      (await api.bootstrap(owner)).organizations.find(
+        item => item.id === personal,
+      ).state.events.length,
+      2,
     );
   } finally {
     await f.pg.close();

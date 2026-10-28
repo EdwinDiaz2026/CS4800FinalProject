@@ -1,4 +1,4 @@
-import {captureChatScroll, restoreChatScroll} from './chat-scroll.js';
+import {trackChatScroll} from './chat-scroll.js';
 import {
   loadProfile,
   saveProfile,
@@ -49,6 +49,20 @@ let state = organization.state;
 let people = organization.people;
 const organizationViews = new Map();
 const drafts = new Map();
+const chatScrollPositions = new Map();
+let renderedChatKey;
+let chatScrollTracker;
+let renderedWorkspaceSignature;
+const workspaceRenderSignature = data =>
+  JSON.stringify([data.organizations, data.profiles, data.connections]);
+
+function saveChatScroll() {
+  if (chatScrollTracker) {
+    chatScrollPositions.set(renderedChatKey, chatScrollTracker.stop());
+    chatScrollTracker = null;
+  }
+}
+
 const meetingRegistrations = new Map();
 let meetingStatusTimer;
 let selected = state.conversations[0]?.id;
@@ -356,7 +370,7 @@ function renderMessageList(messages) {
     ? messages
       .map(message =>
         [
-            `<article class="message">${avatar(message.author)}`,
+            `<article class="message" data-message-id="${escapeHtml(message.id)}">${avatar(message.author)}`,
             '<div class="message-body"><div class="message-meta"><strong>',
             `${escapeHtml(displayName(message.author))}</strong>`,
             `${message.author === people[0] ? '<span class="you">you</span>' : ''}`,
@@ -1081,6 +1095,7 @@ function renderSettings(section) {
 }
 
 function render() {
+  saveChatScroll();
   if (settingsSection()) {
     renderSettings(settingsSection());
     return;
@@ -1137,7 +1152,16 @@ function render() {
       .querySelectorAll('.local-badge,.demo-note,.connections-note')
       .forEach(item => (item.hidden = true));
   }
+  renderedWorkspaceSignature = workspaceRenderSignature(organizations);
   bind();
+  const list = query('#message-list');
+  if (list?.addEventListener) {
+    renderedChatKey = JSON.stringify([organization.id, selected, search]);
+    chatScrollTracker = trackChatScroll(
+      list,
+      chatScrollPositions.get(renderedChatKey),
+    );
+  }
 }
 
 function connections() {
@@ -1305,10 +1329,16 @@ function dialog(title, body) {
   query('#dialog').showModal();
 }
 
+function eventShareDestinations() {
+  return isPersonal() ? personalChats() : state.conversations;
+}
+
 function sharePicker(eventId) {
   if (!state.events.length) {
     return toast('Create an event first.');
   }
+  const destinations = eventShareDestinations();
+  const sourceId = organization.id;
   dialog(
     'Share a calendar event',
     [
@@ -1317,19 +1347,52 @@ function sharePicker(eventId) {
       'id="share-form"><label>Event<select name="event">',
       `${state.events.map(event => `<option value="${event.id}" ${event.id === eventId ? 'selected' : ''}>${escapeHtml(event.title)} · ${dateLabel(event.date)}</option>`).join('')}`,
       '</select></label><label>Share with<select name="conversation">',
-      `${state.conversations.map(conversation => `<option value="${conversation.id}" ${conversation.id === selected ? 'selected' : ''}>${escapeHtml(conversationName(conversation))}</option>`).join('')}`,
+      `${destinations.map(conversation => `<option value="${conversation.id}" ${conversation.id === selected ? 'selected' : ''}>${escapeHtml(conversationName(conversation))}</option>`).join('')}`,
       '</select></label><label class="check share-permission"><input ',
       'type="checkbox" name="allowCalendarAdd">Allow adding to another ',
       'calendar</label><p class="muted">If enabled, group moderators ',
       'can add a copy to the group calendar, or a direct-message ',
       'recipient can add it to their personal calendar. Copies include ',
       'the event’s notes and color; later edits won’t sync.</p><button ',
-      'class="primary" type="submit">Share event ↗</button></form>',
+      `class="primary" type="submit" ${destinations.length ? '' : 'disabled'}>Share event ↗</button>`,
+      destinations.length
+        ? ''
+        : '<p class="muted">Add a connection or create a group to share an event.</p>',
+      '<p id="share-error" role="alert"></p></form>',
     ].join(''),
   );
-  query('#share-form').onsubmit = event => {
+  query('#share-form').onsubmit = async event => {
     event.preventDefault();
     const formData = new FormData(event.target);
+    const destination = destinations.find(
+      item => item.id === formData.get('conversation'),
+    );
+    if (!destination) {
+      return;
+    }
+    if (destination.workspace && destination.workspace !== sourceId) {
+      const button = event.target.querySelector('button[type="submit"]');
+      button.disabled = true;
+      try {
+        await window.commonroomServer.flush();
+        const result = await window.commonroomServer.request('share-event', {
+          method: 'POST',
+          body: JSON.stringify({
+            source: sourceId,
+            destination: destination.workspace,
+            eventId: formData.get('event'),
+            conversation: destination.id,
+            allowCalendarAdd: formData.has('allowCalendarAdd'),
+          }),
+        });
+        window.location.href =
+          '/app?organization=' + encodeURIComponent(result.organization);
+      } catch (error) {
+        query('#share-error').textContent = error.message;
+        button.disabled = false;
+      }
+      return;
+    }
     shareEvent(state, formData.get('event'), formData.get('conversation'), {
       author: people[0],
       allowCalendarAdd: formData.has('allowCalendarAdd'),
@@ -2185,8 +2248,6 @@ if (window.commonroomServer) {
       return;
     }
     const activeId = organization.id;
-    const activeConversation = selected;
-    const scrollPosition = captureChatScroll(query('#message-list'));
     Object.assign(organizations, data);
     organization = selectOrganization(
       organizations,
@@ -2204,14 +2265,14 @@ if (window.commonroomServer) {
       selected = state.conversations[0]?.id;
       page = 'connections';
     }
+    if (renderedWorkspaceSignature === workspaceRenderSignature(data)) {
+      return;
+    }
     const focused = document.activeElement;
     if (focused?.matches('input,textarea,select')) {
       return;
     }
     render();
-    if (organization.id === activeId && selected === activeConversation) {
-      restoreChatScroll(query('#message-list'), scrollPosition);
-    }
   };
 }
 
