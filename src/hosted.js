@@ -112,7 +112,6 @@ function save(data) {
 function accountDialog(target) {
   const dialog = target || document.querySelector('#dialog');
   dialog.innerHTML = `<div class="dialog-title"><h2>Account & organizations</h2><button id="account-close" class="icon-button" aria-label="Close">×</button></div>
-    <form id="create-organization"><label>New organization name<input name="name" required maxlength="80"></label><button class="secondary">Create organization</button></form>
     <p class="muted">Create invitations from Workspace settings. For password recovery, contact the deployment administrator.</p>
     <form id="change-password"><label>Current password<input type="password" name="currentPassword" required autocomplete="current-password"></label><label>New password<input type="password" name="newPassword" minlength="12" maxlength="128" required autocomplete="new-password"></label><button class="secondary">Change password</button></form><p id="account-error" role="alert"></p><button id="logout" class="primary">Sign out</button>`;
   if (target) {
@@ -121,10 +120,7 @@ function accountDialog(target) {
     dialog.showModal();
     document.querySelector('#account-close').onclick = () => dialog.close();
   }
-  for (const [id, endpoint] of [
-    ['create-organization', 'organization'],
-    ['change-password', 'password'],
-  ]) {
+  for (const [id, endpoint] of [['change-password', 'password']]) {
     document.getElementById(id).onsubmit = async event => {
       event.preventDefault();
       const values = Object.fromEntries(new FormData(event.target));

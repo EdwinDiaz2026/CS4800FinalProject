@@ -674,6 +674,48 @@ function joinOrganizationDialog() {
   };
 }
 
+function createOrganizationDialog() {
+  if (!window.commonroomServer) {
+    return;
+  }
+  dialog(
+    'Create organization',
+    `<form id="create-organization-form">
+    <p class="muted">Give your organization a name. You’ll be its administrator and can invite colleagues from Workspace settings.</p>
+    <label>Organization name<input id="new-organization-name" name="name" required maxlength="80" placeholder="e.g. Project team" autocomplete="off"></label>
+    <p id="create-organization-error" class="file-error" role="alert"></p>
+    <div class="event-popup-actions"><button class="secondary" type="button" id="create-organization-back">Back</button><button class="primary" type="submit">Create organization</button></div>
+    </form>`,
+  );
+  query('#create-organization-back').onclick = organizationPicker;
+  query('#new-organization-name').focus();
+  query('#create-organization-form').onsubmit = async event => {
+    event.preventDefault();
+    const button = event.target.querySelector('button[type="submit"]');
+    const name = new FormData(event.target).get('name').trim();
+    if (!name) {
+      query('#create-organization-error').textContent =
+        'Enter an organization name.';
+      return;
+    }
+    button.disabled = true;
+    query('#create-organization-error').textContent = '';
+    try {
+      await window.commonroomServer.flush();
+      const result = await window.commonroomServer.request('organization', {
+        method: 'POST',
+        body: JSON.stringify({name}),
+      });
+      window.location.href =
+        '/app?organization=' + encodeURIComponent(result.id);
+    } catch (error) {
+      query('#create-organization-error').textContent =
+        error.message || 'Could not create organization.';
+      button.disabled = false;
+    }
+  };
+}
+
 function organizationPicker() {
   dialog(
     'Switch organization',
@@ -682,11 +724,14 @@ function organizationPicker() {
       'connections, and calendars.</p><div class="organization-options">',
       `${renderOrganizationOptions()}`,
       window.commonroomServer
-        ? '</div><section class="join-organization-section" aria-label="Join another organization"><p>Have an invitation from another organization?</p><button class="secondary" id="join-organization">Join organization</button></section><p class="muted">Personal is separate from your organizations. Your theme is '
+        ? '</div><section class="join-organization-section" aria-label="Join or create an organization"><p>Join another organization or create a space for your team.</p><div class="event-popup-actions"><button class="secondary" id="join-organization">Join organization</button><button class="primary" id="create-organization">Create organization</button></div></section><p class="muted">Personal is separate from your organizations. Your theme is '
         : '</div><p class="muted">Local demo organizations. Your theme is ',
       'shared across spaces.</p>',
     ].join(''),
   );
+  if (query('#create-organization')) {
+    query('#create-organization').onclick = createOrganizationDialog;
+  }
   if (query('#join-organization')) {
     query('#join-organization').onclick = joinOrganizationDialog;
   }
