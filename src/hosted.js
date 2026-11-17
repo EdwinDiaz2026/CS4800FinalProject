@@ -112,21 +112,10 @@ function save(data) {
 function accountDialog(target) {
   const dialog = target || document.querySelector('#dialog');
   dialog.innerHTML = `<div class="dialog-title"><h2>Account & organizations</h2><button id="account-close" class="icon-button" aria-label="Close">×</button></div>
-    <form id="invite-user"><label>Invite to an organization<select name="organization">${window.commonroomServer.data.organizations
-      .filter(org => org.role === 'owner' && org.kind !== 'personal')
-      .map(org => `<option value="${org.id}">${escape(org.name)}</option>`)
-      .join(
-        '',
-      )}</select></label><label>Email<input type="email" name="email" required></label><button class="primary">Create invitation</button></form>
-    <p id="invitation-result" role="status"></p>
     <form id="create-organization"><label>New organization name<input name="name" required maxlength="80"></label><button class="secondary">Create organization</button></form>
     <form id="accept-invitation"><label>Invitation code<input name="invite" required></label><button class="secondary">Join organization</button></form>
-    <p class="muted">Share invitation links directly with the intended recipient. For password recovery, contact the deployment administrator.</p>
+    <p class="muted">Create invitations from Workspace settings. For password recovery, contact the deployment administrator.</p>
     <form id="change-password"><label>Current password<input type="password" name="currentPassword" required autocomplete="current-password"></label><label>New password<input type="password" name="newPassword" minlength="12" maxlength="128" required autocomplete="new-password"></label><button class="secondary">Change password</button></form><p id="account-error" role="alert"></p><button id="logout" class="primary">Sign out</button>`;
-  document.querySelector('#invite-user').hidden =
-    !window.commonroomServer.data.organizations.some(
-      org => org.role === 'owner' && org.kind !== 'personal',
-    );
   if (target) {
     target.querySelector('.dialog-title').remove();
   } else {
@@ -134,7 +123,6 @@ function accountDialog(target) {
     document.querySelector('#account-close').onclick = () => dialog.close();
   }
   for (const [id, endpoint] of [
-    ['invite-user', 'invite'],
     ['create-organization', 'organization'],
     ['accept-invitation', 'accept'],
     ['change-password', 'password'],
@@ -143,22 +131,8 @@ function accountDialog(target) {
       event.preventDefault();
       const values = Object.fromEntries(new FormData(event.target));
       try {
-        const result = await request(
-          endpoint +
-            (values.organization ? `?organization=${values.organization}` : ''),
-          {method: 'POST', body: JSON.stringify(values)},
-        );
-        if (result.link) {
-          const output = document.querySelector('#invitation-result');
-          output.textContent = 'Invitation link (expires in 7 days): ';
-          const input = document.createElement('input');
-          input.readOnly = true;
-          input.value = result.link;
-          output.append(input);
-          input.select();
-        } else {
-          location.href = '/app';
-        }
+        await request(endpoint, {method: 'POST', body: JSON.stringify(values)});
+        location.href = '/app';
       } catch (error) {
         document.querySelector('#account-error').textContent = error.message;
       }

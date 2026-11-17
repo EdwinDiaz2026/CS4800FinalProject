@@ -1281,7 +1281,7 @@ function connections() {
     `class="connection-total">${contactIds().length}`,
     ` ${isPersonal() ? 'connections' : 'colleagues'}</span></div>`,
     window.commonroomServer && (isPersonal() || organization.role === 'owner')
-      ? `<div class="connection-share"><button class="primary" id="share-connection">Add connection</button><p class="muted">${isPersonal() ? 'Use a link or code to connect outside your organizations. Find those conversations in Personal.' : 'Invite people to this organization from Account settings.'}</p></div>`
+      ? `<div class="connection-share"><button class="primary" id="share-connection">Add connection</button><p class="muted">${isPersonal() ? 'Use a link or code to connect outside your organizations. Find those conversations in Personal.' : 'Invite people to this organization from Workspace settings.'}</p></div>`
       : '',
     '<div class="connections-content"><label ',
     `class="connections-search">Search ${directoryLabel().toLowerCase()}<input `,
@@ -1904,7 +1904,8 @@ function bindConnectionSearch() {
       if (isPersonal()) {
         window.commonroomServer.connectionDialog();
       } else if (organization.role === 'owner') {
-        window.location.hash = '#settings/account';
+        page = 'workspace-settings';
+        render();
       }
     };
   }
