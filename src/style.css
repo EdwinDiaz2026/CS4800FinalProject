@@ -326,3 +326,5 @@ body:has(.auth-shell){overflow:auto;height:auto;min-height:100dvh}
 #workspace-invite-result input{display:block;width:100%;min-width:0;padding:12px;margin-top:8px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit}
 #workspace-invite-result:not(:empty){margin-top:20px}
 @media(max-width:720px){.workspace-settings-content{padding:0 18px 24px}.workspace-settings-card{padding:18px}.workspace-settings-card dl{grid-template-columns:1fr;gap:8px}.workspace-settings-card dd{margin-bottom:10px}}
+
+.join-organization-section{border-top:1px solid var(--line);margin-top:24px;padding-top:20px}.join-organization-section p{color:var(--muted);line-height:1.6;margin:0 0 14px}#join-organization-form>input{display:block;width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit}#join-organization-form>label{margin-bottom:8px}

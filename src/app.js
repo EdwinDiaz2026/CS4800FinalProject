@@ -636,6 +636,44 @@ function colorPicker() {
   ].join('');
 }
 
+function joinOrganizationDialog() {
+  if (!window.commonroomServer) {
+    return;
+  }
+  dialog(
+    'Join organization',
+    `<form id="join-organization-form">
+    <p class="muted">Enter the invitation code provided by the organization’s administrator. Use the email address the invitation was issued to.</p>
+    <label for="organization-invitation-code">Invitation code</label>
+    <input id="organization-invitation-code" name="invite" required maxlength="100" autocomplete="off" spellcheck="false">
+    <p id="join-organization-error" class="file-error" role="alert"></p>
+    <div class="event-popup-actions"><button class="secondary" type="button" id="join-organization-back">Back</button><button class="primary" type="submit">Join organization</button></div>
+    </form>`,
+  );
+  query('#join-organization-back').onclick = organizationPicker;
+  query('#organization-invitation-code').focus();
+  query('#join-organization-form').onsubmit = async event => {
+    event.preventDefault();
+    const button = event.target.querySelector('button[type="submit"]');
+    button.disabled = true;
+    query('#join-organization-error').textContent = '';
+    try {
+      await window.commonroomServer.flush();
+      await window.commonroomServer.request('accept', {
+        method: 'POST',
+        body: JSON.stringify({
+          invite: new FormData(event.target).get('invite').trim(),
+        }),
+      });
+      window.location.href = '/app';
+    } catch (error) {
+      query('#join-organization-error').textContent =
+        error.message || 'Could not join organization.';
+      button.disabled = false;
+    }
+  };
+}
+
 function organizationPicker() {
   dialog(
     'Switch organization',
@@ -644,11 +682,14 @@ function organizationPicker() {
       'connections, and calendars.</p><div class="organization-options">',
       `${renderOrganizationOptions()}`,
       window.commonroomServer
-        ? '</div><p class="muted">Personal is separate from your organizations. Your theme is '
+        ? '</div><section class="join-organization-section" aria-label="Join another organization"><p>Have an invitation from another organization?</p><button class="secondary" id="join-organization">Join organization</button></section><p class="muted">Personal is separate from your organizations. Your theme is '
         : '</div><p class="muted">Local demo organizations. Your theme is ',
       'shared across spaces.</p>',
     ].join(''),
   );
+  if (query('#join-organization')) {
+    query('#join-organization').onclick = joinOrganizationDialog;
+  }
   document.querySelectorAll('[data-organization]').forEach(
     button =>
       (button.onclick = () => {
