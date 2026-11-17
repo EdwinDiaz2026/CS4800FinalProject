@@ -90,7 +90,7 @@ const server = http.createServer(async (request, response) => {
 server.requestTimeout = 60000;
 server.headersTimeout = 15000;
 server.listen(Number(process.env.PORT || 3000), '0.0.0.0', () =>
-  console.log('Commonroom server listening'),
+  console.log('PlanTogether server listening'),
 );
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.on(signal, () => {

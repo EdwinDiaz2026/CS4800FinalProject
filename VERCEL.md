@@ -1,4 +1,4 @@
-# Deploy Commonroom on Vercel
+# Deploy PlanTogether on Vercel
 
 This deployment hosts the welcome page, account screens, workspace, and API on
 Vercel. PostgreSQL stores accounts, messages, files, shared login throttling, and

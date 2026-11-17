@@ -72,6 +72,24 @@ export async function applyChanges(
         fail(409, 'This item already exists.');
       }
       if (kind === 'conversations') {
+        if (old && next) {
+          const {members: oldMembers, ...oldRest} = existing;
+          const {members: nextMembers, ...nextRest} = next;
+          if (
+            !moderator(existing, actor) ||
+            !same(oldRest, nextRest) ||
+            !Array.isArray(nextMembers) ||
+            nextMembers.length > 100 ||
+            nextMembers.length <= oldMembers.length ||
+            new Set(nextMembers).size !== nextMembers.length ||
+            oldMembers.some(person => !nextMembers.includes(person)) ||
+            nextMembers.some(person => !members.includes(person))
+          ) {
+            fail(403, 'Only group moderators may add organization colleagues.');
+          }
+          existing.members = [...nextMembers];
+          continue;
+        }
         if (
           old ||
           !next ||

@@ -1,4 +1,4 @@
-# Commonroom
+# PlanTogether
 
 A communication and planning app with a local demo and an open-signup hosted pilot.
 
@@ -118,7 +118,7 @@ Use **Profile** in the top bar (also available on small screens) to edit your di
 
 Your display name and avatar appear on your existing and new messages; names also update in calendar ownership labels, member lists, file sender labels, and the default meeting display name. The saved demo identity stays unchanged, so editing your name or title does not change ownership, group membership, or moderator rights. Profiles and photos remain local and are not uploaded or synchronized with other users. Automated tests cover persistence, validation, escaping, and identity preservation; photo cropping and the editor layout still need live browser verification.
 
-Public onboarding: `/` (also `/welcome`) introduces Commonroom and its features.
+Public onboarding: `/` (also `/welcome`) introduces PlanTogether and its features.
 `/signup` and `/login` are separate account pages; `/app` opens the workspace.
 The local demo serves its workspace at `/app` without accounts. Run the hosted
 server described in DEPLOYMENT.md for registration and sign-in without email verification.

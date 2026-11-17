@@ -193,8 +193,8 @@ function authForm(
     signupForm();
     return;
   }
-  document.title = 'Sign in — Commonroom';
-  app.innerHTML = `<main class="auth-shell"><a href="/" class="brand">commonroom.</a><h1>Welcome back</h1>
+  document.title = 'Sign in — PlanTogether';
+  app.innerHTML = `<main class="auth-shell"><a href="/" class="brand">PlanTogether.</a><h1>Welcome back</h1>
     <form id="auth-form"><label>Email<input type="email" name="email" required autocomplete="username"></label>
     <label>Password<input type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
     <p id="auth-error" role="alert"></p><button class="primary">Sign in</button></form>
@@ -218,8 +218,8 @@ function authForm(
 }
 
 function signupForm() {
-  document.title = 'Create account — Commonroom';
-  app.innerHTML = `<main class="auth-shell"><a href="/" class="brand">commonroom.</a><h1>Create your account</h1><p>Get started with your name, email, and password. No invitation or email verification needed.</p>
+  document.title = 'Create account — PlanTogether';
+  app.innerHTML = `<main class="auth-shell"><a href="/" class="brand">PlanTogether.</a><h1>Create your account</h1><p>Get started with your name, email, and password. No invitation or email verification needed.</p>
     <form id="auth-form"><label>Display name<input name="displayName" required maxlength="60" autocomplete="name"></label>
     <label>Email<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
     <label>Password<input type="password" name="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>
@@ -366,7 +366,7 @@ try {
     authForm();
   } else if (error.localDemo) {
     app.innerHTML =
-      '<main class="auth-shell"><a class="brand" href="/">commonroom.</a><h1>Explore the local demo</h1><p>Account creation and sign-in are available when running the hosted server. This local demo lets you explore the workspace without an account.</p><a class="primary" href="/app">Open demo workspace</a><p><a href="/">Back to welcome</a></p></main>';
+      '<main class="auth-shell"><a class="brand" href="/">PlanTogether.</a><h1>Explore the local demo</h1><p>Account creation and sign-in are available when running the hosted server. This local demo lets you explore the workspace without an account.</p><a class="primary" href="/app">Open demo workspace</a><p><a href="/">Back to welcome</a></p></main>';
   } else {
     app.innerHTML = `<main class="auth-shell"><h1>Could not complete this step</h1><p>${escape(error.message)}</p><a class="primary" href="/app">Continue to your workspace</a><p><a href="/login">Sign in</a></p></main>`;
   }

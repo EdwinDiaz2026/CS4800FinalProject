@@ -313,3 +313,5 @@ body:has(.auth-shell){overflow:auto;height:auto;min-height:100dvh}
 .message-meta .delete-message{margin-left:auto;font-size:11px;padding:4px 8px;border-radius:5px}.delete-message:hover{background:var(--line)}
 
 .colleague-you{font-size:12px;font-weight:400;color:var(--muted)}.colleague-role{line-height:1.6}
+
+.group-member-choices{border:1px solid var(--line);border-radius:8px;padding:12px 16px;max-height:320px;overflow:auto}.group-member-choices legend{font-size:12px}.group-member-choices .check{padding:8px 0}
