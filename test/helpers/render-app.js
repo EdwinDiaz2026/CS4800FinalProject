@@ -117,5 +117,11 @@ export async function renderScreens(sourcePath, profileValue, hostedData) {
       vm.runInContext('JSON.stringify(eventShareDestinations())', context),
     );
   }
+  if (hostedData) {
+    result.workspacePicker = vm.runInContext(
+      'renderOrganizationOptions()',
+      context,
+    );
+  }
   return result;
 }

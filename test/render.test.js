@@ -25,6 +25,12 @@ test('existing screens retain markup apart from added navigation controls', asyn
       continue;
     }
     const originalMarkup = markup
+      .replace('aria-label="PlanTogether home"', 'aria-label="Commonroom home"')
+      .replace(
+        '>PlanTogether<span class="brand-dot">',
+        '>commonroom<span class="brand-dot">',
+      )
+      .replace('class="logo">p<span>', 'class="logo">c<span>')
       .replace(
         /<button class="delete-message text-button"[^>]*>Delete<\/button>/g,
         '',
@@ -324,4 +330,87 @@ test('Colleagues includes the viewer and every organization member with their ro
   assert.match(markup, /Administrator · Project manager/);
   assert.match(markup, /data-contact="admin"/);
   assert.doesNotMatch(markup, /data-contact="viewer"|Outside Contact/);
+});
+
+test('Personal combines DMs and personal groups without listing them as organizations', async () => {
+  const empty = () => ({conversations: [], messages: [], events: []});
+  const data = {
+    actor: 'me',
+    activeId: 'personal',
+    personalId: 'personal',
+    profiles: {
+      me: {displayName: 'Me', color: 'default'},
+      friend: {displayName: 'Friend', color: 'default'},
+    },
+    connections: [{id: 'friend', organization: 'dm-workspace'}],
+    organizations: [
+      {
+        id: 'personal',
+        kind: 'personal',
+        name: 'Personal',
+        description: 'Private',
+        people: ['me'],
+        state: empty(),
+      },
+      {
+        id: 'dm-workspace',
+        kind: 'personal-chat',
+        name: 'Direct · Friend',
+        people: ['me', 'friend'],
+        state: {
+          ...empty(),
+          conversations: [
+            {
+              id: 'private-dm',
+              name: 'Direct conversation',
+              type: 'dm',
+              members: ['me', 'friend'],
+            },
+          ],
+        },
+      },
+      {
+        id: 'study-workspace',
+        kind: 'personal-chat',
+        name: 'Study Group',
+        people: ['me', 'friend'],
+        state: {
+          ...empty(),
+          conversations: [
+            {
+              id: 'private-study',
+              name: 'Study Group',
+              type: 'group',
+              members: ['me', 'friend'],
+              moderators: ['me'],
+            },
+          ],
+        },
+      },
+      {
+        id: 'school',
+        kind: 'organization',
+        name: 'School',
+        description: 'Organization',
+        people: ['me'],
+        state: empty(),
+      },
+    ],
+  };
+  const screens = await renderScreens(
+    new URL('../src/app.js', import.meta.url),
+    undefined,
+    data,
+  );
+  assert.match(screens.hostedConnections, /data-conversation="private-dm"/);
+  assert.match(screens.hostedConnections, /data-conversation="private-study"/);
+  assert.match(screens.hostedConnections, /Study Group/);
+  assert.match(screens.workspacePicker, /data-organization="personal"/);
+  assert.match(screens.workspacePicker, /data-organization="school"/);
+  assert.doesNotMatch(
+    screens.workspacePicker,
+    /data-organization="dm-workspace"|data-organization="study-workspace"/,
+  );
+  assert.match(screens.workspacePicker, /1 groups · 1 direct messages/);
+  assert.match(screens.hostedConnections, /PlanTogether/);
 });
