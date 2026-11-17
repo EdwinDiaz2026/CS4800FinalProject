@@ -724,7 +724,7 @@ function organizationPicker() {
       'connections, and calendars.</p><div class="organization-options">',
       `${renderOrganizationOptions()}`,
       window.commonroomServer
-        ? '</div><section class="join-organization-section" aria-label="Join or create an organization"><p>Join another organization or create a space for your team.</p><div class="event-popup-actions"><button class="secondary" id="join-organization">Join organization</button><button class="primary" id="create-organization">Create organization</button></div></section><p class="muted">Personal is separate from your organizations. Your theme is '
+        ? '</div><section class="join-organization-section" aria-label="Join or create an organization"><p>Join another organization or create a space for your team.</p><div class="event-popup-actions"><button class="secondary" id="join-organization">Join organization</button><button class="secondary" id="create-organization">Create organization</button></div></section><p class="muted">Personal is separate from your organizations. Your theme is '
         : '</div><p class="muted">Local demo organizations. Your theme is ',
       'shared across spaces.</p>',
     ].join(''),
