@@ -291,7 +291,75 @@ function meetingFields(scope, scheduleMeeting) {
     <p class="muted">Virtual meetings appear in the chosen conversation’s Meetings tab at this event’s date and time.</p>`;
 }
 
+function workspaceSettings() {
+  const admin = organization.role === 'owner';
+  return `<section class="workspace-settings-page">
+    <div class="page-heading"><div><span class="eyebrow">YOUR ORGANIZATION</span>
+    <h1>Workspace settings</h1><p>Details and membership for ${escapeHtml(organization.name)}.</p></div></div>
+    <div class="workspace-settings-content"><section class="workspace-settings-card">
+      <h2>Workspace details</h2><dl><dt>Name</dt><dd>${escapeHtml(organization.name)}</dd>
+      <dt>Your workspace role</dt><dd>${admin ? 'Administrator' : 'Member'}</dd>
+      <dt>Colleagues</dt><dd>${people.length}</dd></dl>
+      <button class="secondary" data-page="connections">View colleagues</button>
+    </section>
+    <section class="workspace-settings-card"><h2>Membership</h2>
+      ${
+        admin && window.commonroomServer
+          ? `<p>Invite a colleague to this workspace.</p>
+        <form id="workspace-invite-form"><label>Email address<input type="email" name="email" required autocomplete="email" placeholder="colleague@example.com"></label>
+        <button class="primary">Create invitation</button></form>
+        <div id="workspace-invite-result" role="status"></div>`
+          : '<p>Workspace administrators manage invitations to this organization.</p>'
+      }
+    </section></div></section>`;
+}
+
+function bindWorkspaceSettings() {
+  if (!query('#workspace-invite-form')) {
+    return;
+  }
+  const target = organization.id;
+  query('#workspace-invite-form').onsubmit = async event => {
+    event.preventDefault();
+    const button = event.target.querySelector('button');
+    const result = query('#workspace-invite-result');
+    button.disabled = true;
+    result.textContent = '';
+    try {
+      const invite = await window.commonroomServer.request(
+        'invite?organization=' + encodeURIComponent(target),
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            email: new FormData(event.target).get('email'),
+          }),
+        },
+      );
+      if (!result.isConnected) {
+        return;
+      }
+      const label = document.createElement('label');
+      label.textContent = 'Invitation link (expires in 7 days)';
+      const input = document.createElement('input');
+      input.readOnly = true;
+      input.value = invite.link;
+      label.append(input);
+      result.replaceChildren(label);
+      input.select();
+    } catch (error) {
+      if (result.isConnected) {
+        result.textContent = error.message;
+      }
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+
 function renderMainContent(conversation) {
+  if (page === 'workspace-settings' && !isPersonal()) {
+    return workspaceSettings();
+  }
   if (page === 'messages' && !conversation) {
     return connections();
   }
@@ -1163,7 +1231,11 @@ function render() {
     `class="count">${contactIds().length}`,
     '</span></button><button class="nav ',
     `${page === 'calendar' ? 'active' : ''}`,
-    '" data-page="calendar"><span>▦</span> My calendar</button><div ',
+    '" data-page="calendar"><span>▦</span> My calendar</button>',
+    !isPersonal()
+      ? `<button class="nav ${page === 'workspace-settings' ? 'active' : ''}" data-page="workspace-settings" aria-label="Workspace settings" title="Workspace settings"><span aria-hidden="true">⚙</span> Workspace settings</button>`
+      : '',
+    '<div ',
     'class="section-label">GROUPS <button data-new="group" ',
     'aria-label="Create group">+</button></div>',
     `${renderGroupLinks()}`,
@@ -1179,7 +1251,7 @@ function render() {
     'aria-label="Open conversations">☰</button><div ',
     `class="breadcrumb">${escapeHtml(workspaceName())}`,
     ' <span>/</span> ',
-    `${page === 'calendar' ? 'My calendar' : page === 'connections' ? directoryLabel() : 'Messages'}`,
+    `${page === 'workspace-settings' ? 'Workspace settings' : page === 'calendar' ? 'My calendar' : page === 'connections' ? directoryLabel() : 'Messages'}`,
     '</div><span class="demo-note">Demo workspace · saved on this ',
     `browser</span>${window.commonroomServer ? '<small id="sync-status" role="status">Connected</small>' : ''}</header>${renderMainContent(conversation)}`,
     '</main>',
@@ -1662,6 +1734,7 @@ function bind() {
   bindConnectionSearch();
   bindMobileMenu();
   bindPageNavigation();
+  bindWorkspaceSettings();
   bindConversationNavigation();
   bindConversationTabs();
   bindConversationCreation();

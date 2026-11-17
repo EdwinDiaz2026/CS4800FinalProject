@@ -25,6 +25,10 @@ test('existing screens retain markup apart from added navigation controls', asyn
       continue;
     }
     const originalMarkup = markup
+      .replace(
+        /<button class="nav [^"]*" data-page="workspace-settings"[^>]*>.*?<\/button>/g,
+        '',
+      )
       .replace('aria-label="PlanTogether home"', 'aria-label="Commonroom home"')
       .replace(
         '>PlanTogether<span class="brand-dot">',
@@ -173,6 +177,10 @@ test('new account has an empty workspace and a shareable connection action', asy
   );
   assert.match(screens.hostedConnections, /Add connection/);
   assert.match(screens.hostedConnections, /0 connections/);
+  assert.doesNotMatch(
+    screens.hostedConnections,
+    /data-page="workspace-settings"/,
+  );
 });
 
 test('Personal lists outside connections and their DMs without organization chats', async () => {
@@ -284,6 +292,13 @@ test('organization Add connection is limited to administrators', async () => {
     );
     assert.equal(
       screens.hostedConnections.includes('id="share-connection"'),
+      role === 'owner',
+    );
+    assert.match(screens.hostedConnections, /data-page="workspace-settings"/);
+    assert.match(screens.workspaceSettings, /<h1>Workspace settings<\/h1>/);
+    assert.match(screens.workspaceSettings, /School/);
+    assert.equal(
+      screens.workspaceSettings.includes('id="workspace-invite-form"'),
       role === 'owner',
     );
   }

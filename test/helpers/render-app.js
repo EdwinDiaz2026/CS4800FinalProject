@@ -123,5 +123,8 @@ export async function renderScreens(sourcePath, profileValue, hostedData) {
       context,
     );
   }
+  if (hostedData && vm.runInContext('!isPersonal()', context)) {
+    result.workspaceSettings = vm.runInContext('workspaceSettings()', context);
+  }
   return result;
 }
