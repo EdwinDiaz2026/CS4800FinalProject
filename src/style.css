@@ -535,3 +535,10 @@ button:disabled{cursor:default;opacity:.55}
 .logo{width:34px;height:34px;min-width:34px;flex-shrink:0;padding:0;font-size:0;line-height:0}
 .logo>span{display:none}
 .logo::before{content:"";display:block;width:100%;height:100%;background:currentColor;mask:url('/src/logo-mark.svg') center/contain no-repeat;-webkit-mask:url('/src/logo-mark.svg') center/contain no-repeat}
+
+/* SVG controls inherit the theme instead of using platform emoji fonts. */
+.ui-icon{display:inline-block;width:1.15em;height:1.15em;flex-shrink:0;vertical-align:-.18em;color:inherit;overflow:visible}
+.mobile-navigation .ui-icon{width:22px;height:22px;vertical-align:middle}
+.nav>span:first-child .ui-icon{width:21px;height:21px}
+.connection-row .primary .ui-icon{margin-left:5px}
+.event-card .icon-button .ui-icon{width:22px;height:22px}

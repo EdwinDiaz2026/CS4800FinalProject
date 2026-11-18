@@ -238,7 +238,7 @@ function renderThemeOptions() {
 
 function renderGroupCalendarTab(conversation) {
   return conversation.type === 'group'
-    ? `<button data-tab="calendar" class="${tab === 'calendar' ? 'chosen' : ''}">▦ &nbsp; Group calendar <span>${eventsFor(state, conversation.id).length}</span></button>`
+    ? `<button data-tab="calendar" class="${tab === 'calendar' ? 'chosen' : ''}"><svg class="ui-icon" data-icon="calendar" aria-hidden="true" focusable="false"><use href="/src/icons.svg#calendar"></use></svg> &nbsp; Group calendar <span>${eventsFor(state, conversation.id).length}</span></button>`
     : '';
 }
 
@@ -398,7 +398,7 @@ function renderMainContent(conversation) {
           `<span>${conversation.members.length}`,
           ' members</span></button></section><div class="tabs"><button ',
           `data-tab="chat" class="${tab === 'chat' ? 'chosen' : ''}`,
-          '">▤ &nbsp; Conversation</button>',
+          '"><svg class="ui-icon" data-icon="chat" aria-hidden="true" focusable="false"><use href="/src/icons.svg#chat"></use></svg> &nbsp; Conversation</button>',
           `${renderGroupCalendarTab(conversation)}`,
           '<button data-tab="files" class="',
           `${tab === 'files' ? 'chosen' : ''}">Files <span>`,
@@ -440,7 +440,7 @@ function renderColleagueList() {
       <button class="connection-avatar-link" data-view-profile="${escapeHtml(id)}" aria-label="View ${escapeHtml(displayName(id))} profile">${avatar(id)}</button>
       <div class="connection-info"><h2><button class="connection-name-link" data-view-profile="${escapeHtml(id)}">${escapeHtml(displayName(id))}</button>${id === people[0] ? ' <span class="colleague-you">(you)</span>' : ''}</h2>
       <p class="colleague-role">${roleLabel}${memberProfile?.title ? ' · ' + escapeHtml(memberProfile.title) : ''}</p></div>
-      ${id === people[0] ? '' : `<button class="primary" data-contact="${escapeHtml(id)}" aria-label="Message ${escapeHtml(displayName(id))}">Message ↗</button>`}
+      ${id === people[0] ? '' : `<button class="primary" data-contact="${escapeHtml(id)}" aria-label="Message ${escapeHtml(displayName(id))}">Message <svg class="ui-icon" data-icon="arrow-up-right" aria-hidden="true" focusable="false"><use href="/src/icons.svg#arrow-up-right"></use></svg></button>`}
       </article>`;
     })
     .join('');
@@ -466,7 +466,7 @@ function renderConnectionList() {
         `${groups.map(group => `<button data-conversation="${group.id}" title="Open ${escapeHtml(group.name)}">${groupIcon()} ${escapeHtml(group.name)}</button>`).join('')}`,
         '</div></div><button class="primary" data-contact="',
         `${escapeHtml(name)}" aria-label="Message ${escapeHtml(name)}`,
-        '">Message ↗</button></article>',
+        '">Message <svg class="ui-icon" data-icon="arrow-up-right" aria-hidden="true" focusable="false"><use href="/src/icons.svg#arrow-up-right"></use></svg></button></article>',
       ].join('');
     })
     .join('');
@@ -561,7 +561,7 @@ function renderMobileConversationLinks() {
   return (isPersonal() ? personalChats() : state.conversations)
     .map(
       conversation =>
-        `<button class="conversation" data-mobile-id="${conversation.id}">${conversation.type === 'group' ? groupIcon() : '↗'} ${escapeHtml(conversationName(conversation))}</button>`,
+        `<button class="conversation" data-mobile-id="${conversation.id}">${conversation.type === 'group' ? groupIcon() : '<svg class="ui-icon" data-icon="arrow-up-right" aria-hidden="true" focusable="false"><use href="/src/icons.svg#arrow-up-right"></use></svg>'} ${escapeHtml(conversationName(conversation))}</button>`,
     )
     .join('');
 }
@@ -1247,7 +1247,7 @@ function eventCard(event, compact = false) {
     `${escapeHtml(displayName(event.owner))}`,
     `</span></div><button class="icon-button" data-share="${event.id}`,
     '" title="Share event" aria-label="Share ',
-    `${escapeHtml(event.title)}">↗</button></div>`,
+    `${escapeHtml(event.title)}"><svg class="ui-icon" data-icon="arrow-up-right" aria-hidden="true" focusable="false"><use href="/src/icons.svg#arrow-up-right"></use></svg></button></div>`,
   ].join('');
 }
 
@@ -1302,11 +1302,11 @@ function mobileNavigation() {
   const item = (label, icon, attributes, active = false) =>
     `<button ${attributes} ${active ? 'aria-current="page"' : ''}><span aria-hidden="true">${icon}</span><span>${label}</span></button>`;
   return `<nav class="mobile-navigation" aria-label="Main navigation">
-    ${item('Today', '☀', 'data-page="today"', page === 'today')}
-    ${item('Chats', '☷', 'id="mobile-chats" aria-haspopup="dialog"', page === 'messages')}
-    ${item('Calendar', '▦', 'data-page="calendar"', page === 'calendar')}
-    ${item('People', '♧', 'data-page="connections"', page === 'connections')}
-    ${item('More', '•••', 'id="mobile-more" aria-haspopup="dialog"', page === 'workspace-settings')}
+    ${item('Today', '<svg class="ui-icon" data-icon="sun" aria-hidden="true" focusable="false"><use href="/src/icons.svg#sun"></use></svg>', 'data-page="today"', page === 'today')}
+    ${item('Chats', '<svg class="ui-icon" data-icon="chat" aria-hidden="true" focusable="false"><use href="/src/icons.svg#chat"></use></svg>', 'id="mobile-chats" aria-haspopup="dialog"', page === 'messages')}
+    ${item('Calendar', '<svg class="ui-icon" data-icon="calendar" aria-hidden="true" focusable="false"><use href="/src/icons.svg#calendar"></use></svg>', 'data-page="calendar"', page === 'calendar')}
+    ${item('People', '<svg class="ui-icon" data-icon="people" aria-hidden="true" focusable="false"><use href="/src/icons.svg#people"></use></svg>', 'data-page="connections"', page === 'connections')}
+    ${item('More', '<svg class="ui-icon" data-icon="more" aria-hidden="true" focusable="false"><use href="/src/icons.svg#more"></use></svg>', 'id="mobile-more" aria-haspopup="dialog"', page === 'workspace-settings')}
     </nav>`;
 }
 
@@ -1385,14 +1385,14 @@ function render() {
     'class="nav-label">WORKSPACE</div><button class="nav ',
     `${page === 'connections' ? 'active' : ''}`,
     `" data-page="connections" aria-label="${directoryLabel()}" `,
-    `title="${directoryLabel()}"><span>♧</span> ${directoryLabel()} <span `,
+    `title="${directoryLabel()}"><span><svg class="ui-icon" data-icon="people" aria-hidden="true" focusable="false"><use href="/src/icons.svg#people"></use></svg></span> ${directoryLabel()} <span `,
     `class="count">${contactIds().length}`,
     '</span></button><button class="nav ',
     `${page === 'calendar' ? 'active' : ''}`,
-    '" data-page="calendar"><span>▦</span> My calendar</button>',
-    `<button class="nav ${page === 'today' ? 'active' : ''}" data-page="today"><span>☀</span> Today</button>`,
+    '" data-page="calendar"><span><svg class="ui-icon" data-icon="calendar" aria-hidden="true" focusable="false"><use href="/src/icons.svg#calendar"></use></svg></span> My calendar</button>',
+    `<button class="nav ${page === 'today' ? 'active' : ''}" data-page="today"><span><svg class="ui-icon" data-icon="sun" aria-hidden="true" focusable="false"><use href="/src/icons.svg#sun"></use></svg></span> Today</button>`,
     !isPersonal()
-      ? `<button class="nav ${page === 'workspace-settings' ? 'active' : ''}" data-page="workspace-settings" aria-label="Workspace settings" title="Workspace settings"><span aria-hidden="true">⚙</span> Workspace settings</button>`
+      ? `<button class="nav ${page === 'workspace-settings' ? 'active' : ''}" data-page="workspace-settings" aria-label="Workspace settings" title="Workspace settings"><span aria-hidden="true"><svg class="ui-icon" data-icon="settings" aria-hidden="true" focusable="false"><use href="/src/icons.svg#settings"></use></svg></span> Workspace settings</button>`
       : '',
     '<div ',
     'class="section-label">GROUPS <button data-new="group" ',
@@ -1407,7 +1407,7 @@ function render() {
     `${escapeHtml(profile.title || organization.name)}`,
     '</small></div></a></div></aside><main><header ',
     'class="topbar"><button class="mobile-menu" id="mobile-menu" ',
-    'aria-label="Open conversations">☰</button>',
+    'aria-label="Open conversations"><svg class="ui-icon" data-icon="menu" aria-hidden="true" focusable="false"><use href="/src/icons.svg#menu"></use></svg></button>',
     `<button class="mobile-workspace" id="mobile-workspace" aria-label="Switch workspace: ${escapeHtml(workspaceName())}" aria-haspopup="dialog"><span>${escapeHtml(workspaceName())}</span><span aria-hidden="true">⌄</span></button><div `,
     `class="breadcrumb">${escapeHtml(workspaceName())}`,
     ' <span>/</span> ',
@@ -1516,7 +1516,7 @@ function chat(conversation) {
     `conversation" value="${escapeHtml(search)}`,
     '"></div><div class="message-list" id="message-list"><div ',
     'class="welcome"><span class="welcome-icon">',
-    `${conversation.type === 'group' ? groupIcon() : '↗'}</span><h2>`,
+    `${conversation.type === 'group' ? groupIcon() : '<svg class="ui-icon" data-icon="arrow-up-right" aria-hidden="true" focusable="false"><use href="/src/icons.svg#arrow-up-right"></use></svg>'}</span><h2>`,
     `${conversation.type === 'group' ? 'Good work starts with a conversation.' : 'A space for the two of you.'}`,
     '</h2><p>',
     `${conversation.type === 'group' ? 'Share an update, ask a question, or get the next thing moving.' : 'Keep your ideas, updates, and shared plans together.'}`,
@@ -1528,22 +1528,22 @@ function chat(conversation) {
     '…" rows="2" required></textarea><div ',
     'class="composer-footer"><button type="button" id="attach-files" ',
     'class="subtle">＋ File</button><button type="button" ',
-    'id="share-picker" class="subtle">▦ &nbsp; Share an ',
+    'id="share-picker" class="subtle"><svg class="ui-icon" data-icon="calendar" aria-hidden="true" focusable="false"><use href="/src/icons.svg#calendar"></use></svg> &nbsp; Share an ',
     'event</button><span>Shift + Enter for a new line</span><button ',
     'class="primary send" type="submit">Send ',
-    '<span>↑</span></button></div></form><p class="composer-note">A ',
+    '<span><svg class="ui-icon" data-icon="arrow-up" aria-hidden="true" focusable="false"><use href="/src/icons.svg#arrow-up"></use></svg></span></button></div></form><p class="composer-note">A ',
     'shared plan is a good place to start.</p></section><aside ',
     'class="details"><div class="details-heading"><h3>On the ',
-    'horizon</h3><span>▦</span></div><p class="muted">',
+    'horizon</h3><span><svg class="ui-icon" data-icon="calendar" aria-hidden="true" focusable="false"><use href="/src/icons.svg#calendar"></use></svg></span></div><p class="muted">',
     `${conversation.type === 'group' ? 'Coming up for your group' : 'Coming up on your calendar'}`,
     `</p>${renderUpcomingEvents(conversation)}`,
     '<button class="text-button" id="view-calendar">View ',
     `${conversation.type === 'group' ? 'group' : 'my'}`,
-    ' calendar →</button><div class="tip"><span>✧</span><h3>Less ',
+    ' calendar →</button><div class="tip"><span><svg class="ui-icon" data-icon="sparkle" aria-hidden="true" focusable="false"><use href="/src/icons.svg#sparkle"></use></svg></span><h3>Less ',
     'switching.<br>More doing.</h3><p>Share a calendar event right in ',
     'your conversation. Keep the details close to the ',
     'discussion.</p><button class="text-button" id="tip-share">Share ',
-    'an event ↗</button></div><div class="details-foot">CONNECTED ',
+    'an event <svg class="ui-icon" data-icon="arrow-up-right" aria-hidden="true" focusable="false"><use href="/src/icons.svg#arrow-up-right"></use></svg></button></div><div class="details-foot">CONNECTED ',
     'PEOPLE.<br>COORDINATED PLANS.</div></aside></div>',
   ].join('');
 }
@@ -1622,7 +1622,7 @@ function sharePicker(eventId) {
       'can add a copy to the group calendar, or a direct-message ',
       'recipient can add it to their personal calendar. Copies include ',
       'the event’s notes and color; later edits won’t sync.</p><button ',
-      `class="primary" type="submit" ${destinations.length ? '' : 'disabled'}>Share event ↗</button>`,
+      `class="primary" type="submit" ${destinations.length ? '' : 'disabled'}>Share event <svg class="ui-icon" data-icon="arrow-up-right" aria-hidden="true" focusable="false"><use href="/src/icons.svg#arrow-up-right"></use></svg></button>`,
       destinations.length
         ? ''
         : '<p class="muted">Add a connection or create a group to share an event.</p>',
@@ -2458,7 +2458,7 @@ function bindEventDetails() {
             ${event.meetingId ? `<p class="muted event-meeting-status" role="status" data-meeting-state="${escapeHtml(event.meetingId)}">Checking meeting status…</p>` : ''}
             <div class="event-popup-actions">
               ${event.meetingId ? `<a hidden class="primary" data-meeting-join="${escapeHtml(event.meetingId)}" target="_blank" rel="noopener" data-join-url="${escapeHtml(meetingUrl(organization.id, event, profile.displayName))}">Join call</a>` : ''}
-              <button class="secondary" id="detail-share">Share event ↗</button>
+              <button class="secondary" id="detail-share">Share event <svg class="ui-icon" data-icon="arrow-up-right" aria-hidden="true" focusable="false"><use href="/src/icons.svg#arrow-up-right"></use></svg></button>
               ${canDeleteEvent(state, event.id, people[0]) ? '<button class="primary danger" id="detail-delete">Delete event</button>' : ''}
             </div>
           </section>`,

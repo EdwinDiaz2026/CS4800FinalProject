@@ -41,6 +41,22 @@ test('existing screens retain markup apart from added navigation controls', asyn
       continue;
     }
     const originalMarkup = markup
+      .replace(
+        /<svg class="ui-icon" data-icon="([^"]+)"[^>]*><use[^>]*><\/use><\/svg>/g,
+        (_, name) =>
+          ({
+            sun: '☀',
+            calendar: '▦',
+            people: '♧',
+            chat: '▤',
+            more: '•••',
+            'arrow-up-right': '↗',
+            'arrow-up': '↑',
+            menu: '☰',
+            settings: '⚙',
+            sparkle: '✧',
+          })[name],
+      )
       .replace(/<nav class="mobile-navigation"[\s\S]*?<\/nav>/g, '')
       .replace(/<button class="mobile-workspace"[^>]*>[\s\S]*?<\/button>/g, '')
       .replace(/<div class="mobile-agenda"[\s\S]*?<\/div>/g, '')

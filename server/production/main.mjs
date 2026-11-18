@@ -72,6 +72,7 @@ const server = http.createServer(async (request, response) => {
         'call.html',
         'src/logo-mark.svg',
         'src/favicon.svg',
+        'src/icons.svg',
       ].includes(relative) ||
       /^src\/[a-z0-9-]+\.(js|css)$/.test(relative) ||
       /^node_modules\/pdfjs-dist\/(build|wasm|standard_fonts|cmaps)\/[a-zA-Z0-9_.-]+$/.test(
