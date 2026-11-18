@@ -227,10 +227,10 @@ function renderDirectMessageLinks() {
 }
 
 function renderThemeOptions() {
-  return ['system', 'light', 'dark']
+  return ['system', 'light', 'dark', 'ocean', 'lavender', 'sunset', 'midnight']
     .map(
       mode =>
-        `<option value="${mode}" ${window.commonroomTheme.preference === mode ? 'selected' : ''}>${mode[0].toUpperCase() + mode.slice(1)}</option>`,
+        `<option value="${mode}" ${window.commonroomTheme.preference === mode ? 'selected' : ''}>${{light: 'Sage', dark: 'Forest'}[mode] || mode[0].toUpperCase() + mode.slice(1)}</option>`,
     )
     .join('');
 }
@@ -1285,7 +1285,7 @@ function renderSettings(section) {
       <h2>Appearance</h2>
       <label for="theme-select">Theme</label>
       <select id="theme-select" aria-describedby="theme-help">${renderThemeOptions()}</select>
-      <p id="theme-help">Choose Light or Dark, or use System to automatically follow your device’s theme.</p>
+      <p id="theme-help">Choose Sage for soft greens, Forest for deep greens, or explore Ocean, Lavender, Sunset, and black Midnight. System switches between Sage and Forest with your device’s appearance.</p>
       <p class="muted">Your choice is saved in this browser and applies across your workspaces.</p>
     </section>`;
     bindThemeSelect();

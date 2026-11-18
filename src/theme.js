@@ -3,7 +3,16 @@
 (() => {
   const THEME_STORAGE_KEY = 'commonroom-theme';
   const system = window.matchMedia('(prefers-color-scheme: dark)');
-  const valid = value => ['system', 'light', 'dark'].includes(value);
+  const appearances = [
+    'system',
+    'light',
+    'dark',
+    'ocean',
+    'lavender',
+    'sunset',
+    'midnight',
+  ];
+  const valid = value => appearances.includes(value);
   let preference = 'system';
   try {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
@@ -20,8 +29,11 @@
         ? system.matches
           ? 'dark'
           : 'light'
-        : preference;
+        : ['dark', 'midnight'].includes(preference)
+          ? 'dark'
+          : 'light';
     document.documentElement.dataset.theme = resolved;
+    document.documentElement.dataset.appearance = preference;
     document.documentElement.style.colorScheme = resolved;
     const control = document.getElementById('theme-select');
     if (control) {

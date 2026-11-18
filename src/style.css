@@ -373,3 +373,32 @@ body:has(.auth-shell){overflow:auto;height:auto;min-height:100dvh}
 button:disabled{cursor:default;opacity:.55}
 @media(max-width:900px){.today-grid{grid-template-columns:1fr}.tabs .private-label{display:none}}
 @media(max-width:720px){.planning-page{padding:20px 18px}.planning-page .calendar-toolbar{flex-wrap:wrap}.today-stats{gap:8px}.today-stats>div{padding:12px}.today-stats strong{font-size:24px}.planning-card{padding:16px}.poll-options li{flex-direction:column}}
+
+/* Color appearances layer over light/dark so previews and event colors retain
+   their existing contrast and user-selected meaning. */
+:root[data-appearance="ocean"]{--ap-bg:#f2f8fc;--ap-panel:#fff;--ap-side:#e5f0f7;--ap-soft:#dcecf8;--ap-active:#c7e1f3;--ap-text:#203c50;--ap-muted:#526b7d;--ap-accent:#16618e;--ap-button-text:#fff;--ap-line:#cbdde9}
+:root[data-appearance="lavender"]{--ap-bg:#f8f5fc;--ap-panel:#fff;--ap-side:#eee7f7;--ap-soft:#eee5fa;--ap-active:#dfd1f3;--ap-text:#40344f;--ap-muted:#6c5e7b;--ap-accent:#71519e;--ap-button-text:#fff;--ap-line:#ded3e9}
+:root[data-appearance="sunset"]{--ap-bg:#fff8f2;--ap-panel:#fffdfa;--ap-side:#faecdf;--ap-soft:#f9e7d8;--ap-active:#f3d5bc;--ap-text:#513a2d;--ap-muted:#7d6251;--ap-accent:#a34f29;--ap-button-text:#fff;--ap-line:#e9d6c6}
+:root[data-appearance="midnight"]{--ap-bg:#000000;--ap-panel:#080808;--ap-side:#000000;--ap-soft:#191919;--ap-active:#292929;--ap-text:#f2f2f2;--ap-muted:#b0b0b0;--ap-accent:#e5e5e5;--ap-button-text:#080808;--ap-line:#333333}
+:root:is([data-appearance="ocean"],[data-appearance="lavender"],[data-appearance="sunset"],[data-appearance="midnight"]){--green:var(--ap-accent);--muted:var(--ap-muted);--line:var(--ap-line);background:var(--ap-bg);color:var(--ap-text)}
+[data-appearance]:not([data-appearance="system"]):not([data-appearance="light"]):not([data-appearance="dark"]) :is(main,dialog,.settings-page,.planning-card){background:var(--ap-panel);color:var(--ap-text)}
+:root:is([data-appearance="ocean"],[data-appearance="lavender"],[data-appearance="sunset"],[data-appearance="midnight"]) :is(.sidebar,.details){background:var(--ap-side);border-color:var(--ap-line)}
+:root:is([data-appearance="ocean"],[data-appearance="lavender"],[data-appearance="sunset"],[data-appearance="midnight"]) :is(.workspace-icon,.group-icon,.welcome-icon,.tip,.tabs button span,.you,.connection-total,.connection-groups button,.settings-nav a){background:var(--ap-soft);color:var(--ap-text)}
+:root:is([data-appearance="ocean"],[data-appearance="lavender"],[data-appearance="sunset"],[data-appearance="midnight"]) :is(.nav.active,.conversation.selected,.settings-nav a.active){background:var(--ap-active);color:var(--ap-text)}
+:root:is([data-appearance="ocean"],[data-appearance="lavender"],[data-appearance="sunset"],[data-appearance="midnight"]) :is(.count,.weekday,.outside){background:var(--ap-soft);color:var(--ap-muted)}
+:root:is([data-appearance="ocean"],[data-appearance="lavender"],[data-appearance="sunset"],[data-appearance="midnight"]) :is(.primary,.logo,.day.today>span){background:var(--ap-accent);color:var(--ap-button-text)}
+:root:is([data-appearance="ocean"],[data-appearance="lavender"],[data-appearance="sunset"],[data-appearance="midnight"]) .primary:hover{background:var(--ap-accent);filter:brightness(.92)}
+:root:is([data-appearance="ocean"],[data-appearance="lavender"],[data-appearance="sunset"],[data-appearance="midnight"]) :is(input,select,textarea,#composer){background:var(--ap-panel);color:var(--ap-text);border-color:var(--ap-line)}
+:root:is([data-appearance="ocean"],[data-appearance="lavender"],[data-appearance="sunset"],[data-appearance="midnight"]) :is(.nav-label,.section-label,.workspace small,.profile small,.breadcrumb,.demo-note,.muted,.eyebrow,.page-heading p,.calendar-toolbar p,.private-label,.day,.tabs button,.text-button,.tip p,.tip h3,.calendar-legend,.empty){color:var(--ap-muted)}
+:root:is([data-appearance="ocean"],[data-appearance="lavender"],[data-appearance="sunset"],[data-appearance="midnight"]) :is(.tabs button.chosen,.brand-dot,.group-list-icon){color:var(--ap-accent)}
+:root:is([data-appearance="ocean"],[data-appearance="lavender"],[data-appearance="sunset"],[data-appearance="midnight"]) :is(.workspace,.profile,.secondary,.settings-section,dialog){border-color:var(--ap-line)}
+:root:is([data-appearance="ocean"],[data-appearance="lavender"],[data-appearance="sunset"],[data-appearance="midnight"]) :is(button:focus-visible,a:focus-visible,input:focus,select:focus,textarea:focus){outline-color:var(--ap-accent)}
+
+/* Midnight uses neutral surfaces; event and avatar colors remain meaningful. */
+:root[data-appearance="midnight"] :is(.event-card:not([style]),.file-card,.library-item,.file-viewer,.connection-dialog-section){background:var(--ap-panel);color:var(--ap-text);border-color:var(--ap-line)}
+:root[data-appearance="midnight"] :is(.icon-button:hover,.secondary:hover){background:var(--ap-active)}
+:root[data-appearance="midnight"] :is(.message-body>p,.logo span){color:var(--ap-text)}
+:root[data-appearance="midnight"] .logo span{color:var(--ap-button-text)}
+:root[data-appearance="midnight"] :is(.welcome p,.date-divider,.message-meta time,.event-detail>span,.event-detail .owner,.icon-button,.composer-note,.local-badge,.sidebar-bottom>p,.section-label button,.breadcrumb span){color:var(--ap-muted)}
+:root[data-appearance="midnight"] :is(input,textarea)::placeholder{color:var(--ap-muted)}
+:root[data-appearance="midnight"] #toast{background:#e5e5e5;color:#080808}

@@ -43,7 +43,7 @@ Keep the interface and replace the browser store with an authenticated API and d
 
 ## Appearance
 
-Use the **Theme** selector in the top bar to choose **System**, **Light**, or **Dark**. System is the default and follows the device/browser color preference, including changes while the app is open. Manual choices are saved in this browser and synchronized across open tabs. Switching themes preserves the current screen and message draft. `src/theme.js` applies the theme before styles load to avoid a flash of the wrong appearance.
+Use **Settings → Appearance → Theme** to choose **System**, **Sage** (soft green), **Forest** (deep green), or a custom palette. System is the default and follows the device/browser color preference, including changes while the app is open. Manual choices are saved in this browser and synchronized across open tabs. Switching themes preserves the current screen and message draft. `src/theme.js` applies the theme before styles load to avoid a flash of the wrong appearance.
 
 ## Event colors
 
@@ -164,3 +164,6 @@ workflow. No new environment variables, dependencies, or external services are
 required. Existing open tabs should reload after deployment to load the new UI.
 Tests cover planning rules, access isolation, database persistence across API
 instances, task conflicts, finalization retries, dashboard filtering, and views.
+
+
+Additional appearances are available in **Settings → Appearance → Theme**: **Ocean** (cool blue), **Lavender** (soft purple), **Sunset** (warm peach), and **Midnight** (black). They work alongside System, Sage, and Forest, persist in this browser, and synchronize between tabs. Calendar event colors and profile avatar colors retain their own selections.
