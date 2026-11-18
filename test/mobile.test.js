@@ -57,6 +57,11 @@ test('visible viewport makes room for keyboard without reflowing pinch zoom or d
   const view = {
     visualViewport: viewport,
     innerHeight: 800,
+    innerWidth: 390,
+    requestAnimationFrame: fn => {
+      callbacks.frame = fn;
+      return 1;
+    },
     matchMedia: () => ({matches: phone}),
     addEventListener() {},
   };
@@ -69,14 +74,95 @@ test('visible viewport makes room for keyboard without reflowing pinch zoom or d
   assert.equal(root.dataset.keyboardOpen, 'false');
   viewport.height = 450;
   callbacks.resize();
+  callbacks.frame();
   assert.equal(properties['--mobile-app-height'], '450px');
   assert.equal(root.dataset.keyboardOpen, 'true');
+  viewport.offsetTop = 210;
+  callbacks.scroll();
+  callbacks.frame();
+  assert.equal(properties['--mobile-app-top'], '210px');
+  // Some browsers resize both viewports, so their height difference is zero.
+  view.innerHeight = 450;
+  callbacks.resize();
+  callbacks.frame();
+  assert.equal(root.dataset.keyboardOpen, 'true');
+  viewport.height = 800;
+  viewport.offsetTop = 0;
+  view.innerHeight = 800;
+  callbacks.resize();
+  callbacks.frame();
+  assert.equal(properties['--mobile-app-height'], '800px');
+  assert.equal(properties['--mobile-app-top'], '0px');
+  assert.equal(root.dataset.keyboardOpen, 'false');
   viewport.scale = 2;
   callbacks.resize();
+  callbacks.frame();
   assert.equal(properties['--mobile-app-height'], undefined);
   assert.equal(root.dataset.keyboardOpen, undefined);
   viewport.scale = 1;
   phone = false;
   callbacks.resize();
+  callbacks.frame();
   assert.equal(properties['--mobile-app-height'], undefined);
+});
+
+test('keyboard opening reveals a lower form field inside its scroller, not the document', () => {
+  const events = {};
+  let frame;
+  const body = {};
+  const panel = {
+    parentElement: body,
+    scrollTop: 0,
+    matches: () => false,
+    getBoundingClientRect: () => ({top: 100, bottom: 480}),
+  };
+  const field = {
+    parentElement: panel,
+    matches: () => true,
+    getBoundingClientRect: () => ({
+      top: 600 - panel.scrollTop,
+      bottom: 644 - panel.scrollTop,
+    }),
+  };
+  const viewport = {
+    height: 800,
+    scale: 1,
+    offsetTop: 0,
+    addEventListener: (name, fn) => {
+      events[name] = fn;
+    },
+  };
+  const view = {
+    visualViewport: viewport,
+    innerWidth: 390,
+    innerHeight: 800,
+    matchMedia: () => ({matches: true}),
+    requestAnimationFrame: fn => {
+      frame = fn;
+      return 1;
+    },
+    addEventListener() {},
+    getComputedStyle: () => ({overflowY: 'auto'}),
+  };
+  const doc = {
+    body,
+    activeElement: field,
+    addEventListener() {},
+    documentElement: {
+      dataset: {},
+      style: {setProperty() {}, removeProperty() {}},
+    },
+  };
+  installMobileViewport(view, doc);
+  viewport.height = 380;
+  viewport.offsetTop = 100;
+  events.resize();
+  frame();
+  assert.equal(panel.scrollTop, 180);
+  assert.equal(field.getBoundingClientRect().bottom, 464);
+  // User scrolling while typing must not be forced back to the input.
+  panel.scrollTop = 0;
+  events.scroll();
+  frame();
+  assert.equal(panel.scrollTop, 0);
 });
