@@ -47,6 +47,15 @@ export async function shareAcrossWorkspaces(database, actor, data) {
       owner: event.owner,
       color: event.color,
     };
+    if (event.meetingLink) {
+      snapshot.meetingId = randomUUID();
+      snapshot.meetingLink = event.meetingLink;
+      snapshot.meetingStartsAt = event.meetingStartsAt;
+      snapshot.timeZone = event.timeZone;
+      snapshot.meetingConversation = conversation;
+      snapshot.meetingEndedAt = event.meetingEndedAt;
+      snapshot.postMeetingNotes = event.postMeetingNotes;
+    }
     const message = {
       id: randomUUID(),
       conversation,

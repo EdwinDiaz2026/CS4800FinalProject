@@ -163,6 +163,9 @@ export function addSharedEvent(state, messageId, actor = people[0]) {
     scope: status.scope,
     sourceEventId: status.sourceEventId,
     meetingId: source.meetingId,
+    meetingLink: source.meetingLink,
+    meetingEndedAt: source.meetingEndedAt,
+    postMeetingNotes: source.postMeetingNotes,
     ...(source.timeZone
       ? {timeZone: source.timeZone, meetingStartsAt: source.meetingStartsAt}
       : {}),

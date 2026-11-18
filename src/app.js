@@ -1,3 +1,8 @@
+import {
+  normalizeMeetingLink,
+  canManageMeeting,
+  meetingStatus,
+} from './meeting-links.js';
 import {installMobileViewport} from './mobile.js';
 import {applyPlanningCommand} from './planning.js';
 import {renderTasks, renderPolls, renderToday} from './planning-view.js';
@@ -8,9 +13,7 @@ import {
   profileColors,
   readProfilePhoto,
 } from './profile.js';
-import {updateMeetingAccess} from './meeting-access.js';
-import {registerMeeting, registrationData} from './meeting-session.js';
-import {meetingsFor, meetingTime, meetingUrl} from './meetings.js';
+import {meetingsFor, meetingTime} from './meetings.js';
 import {renderPdfPreview, clearPdfPreviews} from './pdf-preview.js';
 import {
   fileKind,
@@ -66,7 +69,6 @@ function saveChatScroll() {
   }
 }
 
-const meetingRegistrations = new Map();
 let meetingStatusTimer;
 let selected = state.conversations[0]?.id;
 let page = window.commonroomServer?.openConversation ? 'messages' : 'today';
@@ -265,37 +267,104 @@ function renderConversationContent(conversation) {
       : chat(conversation);
 }
 
+function meetingActions(event) {
+  let link = '';
+  try {
+    link = normalizeMeetingLink(event.meetingLink);
+  } catch {}
+  return `<p class="muted" data-external-meeting="${escapeHtml(event.id)}" role="status">${meetingStatus(event)}</p>
+    ${link && !event.meetingEndedAt ? `<a class="primary" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Join meeting ↗</a>` : ''}
+    ${!link && !event.meetingEndedAt ? '<p class="muted">A meeting link has not been added yet.</p>' : ''}
+    ${canManageMeeting(state, event, people[0]) ? `<button class="secondary" data-manage-meeting="${escapeHtml(event.id)}">${event.meetingEndedAt ? 'Edit post-meeting notes' : 'Manage meeting'}</button>` : ''}
+    ${event.postMeetingNotes ? `<h4>Post-meeting notes</h4><p class="event-notes">${escapeHtml(event.postMeetingNotes)}</p>` : ''}`;
+}
+
 function meetingsPage(conversation) {
   const meetings = meetingsFor(state, conversation.id, people[0]);
+  const canSchedule =
+    conversation.type !== 'group' ||
+    conversation.moderators?.includes(people[0]);
   return `<section class="meetings-page"><div class="calendar-toolbar">
-    <div><h2>Meetings</h2><p>Call together. Plan from your calendar.</p></div>
-    <button class="primary" id="schedule-meeting">+ Schedule meeting</button>
-    </div><p class="muted">Times match calendar events and use this device’s local time. Join opens a built-in call in a new tab.</p>
+    <div><h2>Meetings</h2><p>Meeting links and updates from your calendar.</p></div>
+    ${canSchedule ? '<button class="primary" id="schedule-meeting">+ Schedule meeting</button>' : ''}
+    </div><p class="muted">Group meetings remain in progress after their scheduled start until a moderator marks them ended. Ending here does not close the external call.</p>
     <div class="meeting-list">${
       meetings.length
         ? meetings
-            .map(event => {
-              const past = new Date(`${event.date}T${event.time}`) < new Date();
-              return `<article class="meeting-card" data-meeting-surface style="${eventColorStyle(event)}">
-        <span class="eyebrow">${past ? 'Scheduled time passed' : 'Scheduled'}</span>
-        <p class="muted" role="status" data-meeting-state="${escapeHtml(event.meetingId)}">Checking meeting status…</p>
-        <h3>${escapeHtml(event.title)}</h3>
-        <p><strong>${escapeHtml(meetingTime(event))}</strong></p>
-        <p class="muted">Responsible: ${escapeHtml(displayName(event.owner))}</p>
-        <p class="event-notes">${escapeHtml(event.notes)}</p>
-        <div class="meeting-actions"><a hidden class="primary" data-meeting-join="${escapeHtml(event.meetingId)}" target="_blank" rel="noopener" data-join-url="${escapeHtml(meetingUrl(organization.id, event, profile.displayName))}">Join call</a>
-        <button class="secondary" data-detail="${escapeHtml(event.id)}">Calendar event</button></div>
-      </article>`;
-            })
+            .map(
+              event => `<article class="meeting-card" style="${eventColorStyle(event)}">
+      <h3>${escapeHtml(event.title)}</h3><p><strong>${escapeHtml(meetingTime(event))}</strong></p>
+      <p class="muted">Responsible: ${escapeHtml(displayName(event.owner))}</p>
+      <p class="event-notes">${escapeHtml(event.notes)}</p>
+      <div class="meeting-actions">${meetingActions(event)}<button class="secondary" data-detail="${escapeHtml(event.id)}">Calendar event</button></div>
+    </article>`,
+            )
             .join('')
-        : '<p class="empty">No meetings yet. Schedule one here, or mark a calendar event as a virtual meeting and share it with this conversation.</p>'
+        : '<p class="empty">No meetings yet. Schedule a meeting or share a calendar meeting with this conversation.</p>'
     }</div></section>`;
 }
 
 function meetingFields(scope, scheduleMeeting) {
-  return `<label class="check share-permission"><input type="checkbox" name="isMeeting" ${scheduleMeeting ? 'checked' : ''}>Virtual meeting with built-in calling</label>
-    ${scope === 'personal' ? `<label>Meeting conversation<select name="meetingConversation"><option value="">Choose later by sharing the event</option>${state.conversations.map(chat => `<option value="${escapeHtml(chat.id)}" ${scheduleMeeting && chat.id === selected ? 'selected' : ''}>${escapeHtml(chat.name)}</option>`).join('')}</select></label>` : ''}
-    <p class="muted">Virtual meetings appear in the chosen conversation’s Meetings tab at this event’s date and time.</p>`;
+  const group = state.conversations.find(item => item.id === scope);
+  if (group?.type === 'group' && !group.moderators?.includes(people[0])) {
+    return '';
+  }
+  return `<label class="check share-permission"><input type="checkbox" name="isMeeting" ${scheduleMeeting ? 'checked' : ''}>Virtual meeting</label>
+    <label>Meeting link<input type="url" name="meetingLink" placeholder="https://…" maxlength="2000"><span class="muted">Paste a Zoom, Google Meet, Teams, or other HTTPS meeting link.</span></label>
+    ${
+      scope === 'personal'
+        ? `<label>Meeting conversation<select name="meetingConversation"><option value="">Choose later by sharing the event</option>${state.conversations
+            .filter(
+              chat =>
+                chat.type !== 'group' || chat.moderators?.includes(people[0]),
+            )
+            .map(
+              chat =>
+                `<option value="${escapeHtml(chat.id)}" ${scheduleMeeting && chat.id === selected ? 'selected' : ''}>${escapeHtml(chat.name)}</option>`,
+            )
+            .join('')}</select></label>`
+        : ''
+    }
+    <p class="muted">Meetings appear at the calendar event’s date and time.</p>`;
+}
+
+function manageMeeting(id) {
+  const target = state;
+  const event = target.events.find(item => item.id === id);
+  if (!event || !canManageMeeting(target, event, people[0])) {
+    return;
+  }
+  dialog(
+    'Manage meeting',
+    `<form id="manage-meeting-form"><label>Meeting link<input type="url" name="meetingLink" maxlength="2000" value="${escapeHtml(event.meetingLink || '')}" placeholder="https://…"></label>
+    <label>Post-meeting notes<textarea name="postMeetingNotes" maxlength="10000" rows="6" placeholder="Decisions, action items, and a summary for anyone who missed the meeting">${escapeHtml(event.postMeetingNotes || '')}</textarea></label>
+    ${event.meetingEndedAt ? '<p class="muted">Meeting ended</p>' : '<label class="check"><input type="checkbox" name="ended">Mark meeting as ended</label>'}
+    <p class="muted">Ending this meeting updates PlanTogether. Your external meeting service controls the actual call.</p>
+    <p id="meeting-save-error" role="alert"></p><button class="primary">Save meeting</button></form>`,
+  );
+  query('#manage-meeting-form').onsubmit = async submit => {
+    submit.preventDefault();
+    const button = submit.target.querySelector('button');
+    const previous = structuredClone(event);
+    try {
+      const form = new FormData(submit.target);
+      event.meetingLink = normalizeMeetingLink(form.get('meetingLink'));
+      event.postMeetingNotes = form.get('postMeetingNotes').trim();
+      if (form.has('ended') && !event.meetingEndedAt) {
+        event.meetingEndedAt = new Date().toISOString();
+      }
+      button.disabled = true;
+      await saveOrganizations(localStorage, organizations);
+      query('#dialog').close();
+      render();
+      toast('Meeting updated');
+    } catch (error) {
+      Object.keys(event).forEach(key => delete event[key]);
+      Object.assign(event, previous);
+      query('#meeting-save-error').textContent = error.message;
+      button.disabled = false;
+    }
+  };
 }
 
 function workspaceSettings() {
@@ -1714,13 +1783,26 @@ function addEvent(scheduleMeeting = false) {
     if (!file.title.trim()) {
       return;
     }
+    let meetingLink;
+    try {
+      meetingLink = normalizeMeetingLink(file.meetingLink);
+    } catch (error) {
+      toast(error.message);
+      return;
+    }
+    if (file.isMeeting && !meetingLink) {
+      toast('Add a meeting link.');
+      return;
+    }
     state.events.push({
       ...file,
       color: eventColor(file.color).id,
       title: file.title.trim(),
       scope,
-      meetingId: file.isMeeting ? crypto.randomUUID() : undefined,
-      ...(window.commonroomServer && file.isMeeting
+      meetingId:
+        file.isMeeting || meetingLink ? crypto.randomUUID() : undefined,
+      meetingLink: meetingLink || undefined,
+      ...(window.commonroomServer && (file.isMeeting || meetingLink)
         ? {
           meetingStartsAt: new Date(
               `${file.date}T${file.time}`,
@@ -1728,9 +1810,8 @@ function addEvent(scheduleMeeting = false) {
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }
         : {}),
-      meetingConversation: file.isMeeting
-        ? file.meetingConversation
-        : undefined,
+      meetingConversation:
+        file.isMeeting || meetingLink ? file.meetingConversation : undefined,
       id: crypto.randomUUID(),
     });
     month = new Date(file.date + 'T12:00:00');
@@ -2455,9 +2536,9 @@ function bindEventDetails() {
             <p class="event-color-label" style="${eventColorStyle(event)}">
               <span></span>${eventColor(event.color).name}</p>
             <p class="event-notes">${escapeHtml(event.notes || 'No extra notes yet.')}</p>
-            ${event.meetingId ? `<p class="muted event-meeting-status" role="status" data-meeting-state="${escapeHtml(event.meetingId)}">Checking meeting status…</p>` : ''}
+            ${event.meetingId ? meetingActions(event) : ''}
             <div class="event-popup-actions">
-              ${event.meetingId ? `<a hidden class="primary" data-meeting-join="${escapeHtml(event.meetingId)}" target="_blank" rel="noopener" data-join-url="${escapeHtml(meetingUrl(organization.id, event, profile.displayName))}">Join call</a>` : ''}
+
               <button class="secondary" id="detail-share">Share event <svg class="ui-icon" data-icon="arrow-up-right" aria-hidden="true" focusable="false"><use href="/src/icons.svg#arrow-up-right"></use></svg></button>
               ${canDeleteEvent(state, event.id, people[0]) ? '<button class="primary danger" id="detail-delete">Delete event</button>' : ''}
             </div>
@@ -2466,7 +2547,7 @@ function bindEventDetails() {
         if (query('#detail-delete')) {
           query('#detail-delete').onclick = () => deleteEventDialog(event.id);
         }
-        void refreshMeetingStatus();
+        bindMeetingStatus();
         query('#detail-share').onclick = () => {
           query('#dialog').close();
           sharePicker(event.id);
@@ -2668,60 +2749,21 @@ function searchConversation(event) {
 
 function bindMeetingStatus() {
   clearInterval(meetingStatusTimer);
-  const registrations = [];
-  for (const workspace of organizations.organizations) {
-    for (const event of workspace.state.events.filter(
-      item => item.meetingId && !item.sourceEventId,
-    )) {
-      const key = `${workspace.id}:${event.meetingId}`;
-      const signature = JSON.stringify(registrationData(workspace, event));
-      let entry = meetingRegistrations.get(key);
-      if (entry?.signature !== signature) {
-        entry = {signature, promise: registerMeeting(workspace, event)};
-        meetingRegistrations.set(key, entry);
-        entry.promise.catch(() => meetingRegistrations.delete(key));
-      }
-      registrations.push(entry.promise);
-    }
-  }
-  void Promise.all(registrations)
-    .then(refreshMeetingStatus)
-    .catch(() => {
-      toast('Meeting synchronization unavailable. Check the local server.');
-    });
-  meetingStatusTimer = setInterval(() => {
-    void refreshMeetingStatus();
-  }, 15000);
+  document.querySelectorAll('[data-manage-meeting]').forEach(button => {
+    button.onclick = () => manageMeeting(button.dataset.manageMeeting);
+  });
+  meetingStatusTimer = setInterval(refreshMeetingStatus, 30000);
 }
 
-async function refreshMeetingStatus() {
-  const workspaceId = organization.id;
-  const labels = [...document.querySelectorAll('[data-meeting-state]')];
-  await Promise.all(
-    labels.map(async label => {
-      const room = `${workspaceId}:${label.dataset.meetingState}`;
-      let meeting;
-      try {
-        const registration = meetingRegistrations.get(room);
-        if (registration) {
-          await registration.promise;
-        }
-        const response = await fetch(
-          `/api/calls/status?${new URLSearchParams({room})}`,
-          {cache: 'no-store'},
-        );
-        if (!response.ok) {
-          throw new Error('Meeting status unavailable');
-        }
-        meeting = await response.json();
-      } catch {
-        meeting = {state: 'unknown'};
-      }
-      if (label.isConnected && organization.id === workspaceId) {
-        updateMeetingAccess(label, meeting);
-      }
-    }),
-  );
+function refreshMeetingStatus() {
+  document.querySelectorAll('[data-external-meeting]').forEach(label => {
+    const event = state.events.find(
+      item => item.id === label.dataset.externalMeeting,
+    );
+    if (event) {
+      label.textContent = meetingStatus(event);
+    }
+  });
 }
 
 function deleteEventDialog(eventId) {
@@ -2738,7 +2780,7 @@ function deleteEventDialog(eventId) {
       from this group’s calendar? This cannot be undone.</p>
     <p class="muted">Shared references will show that the event is unavailable.
       Independent copies on other calendars will stay.</p>
-    ${event.meetingId ? '<p class="muted">This removes the calendar entry. To end an active call for everyone, use End meeting inside the call.</p>' : ''}
+    ${event.meetingId ? '<p class="muted">This removes the calendar entry. This does not close a meeting hosted on an external service.</p>' : ''}
     <p class="file-error" id="delete-event-error" role="alert"></p>
     <div class="event-popup-actions">
       <button class="secondary" id="cancel-event-delete">Cancel</button>

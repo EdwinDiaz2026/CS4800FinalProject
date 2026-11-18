@@ -1,3 +1,7 @@
+import {
+  normalizeMeetingLink,
+  canManageMeeting,
+} from '../../src/meeting-links.js';
 import {fail, text, uuid} from './security.js';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -136,6 +140,40 @@ export async function applyChanges(
         const group = updated.conversations.find(
           chat => chat.id === existing?.scope,
         );
+        if (old && next) {
+          const {
+            meetingLink: oldLink,
+            meetingEndedAt: oldEnd,
+            postMeetingNotes: oldNotes,
+            ...rest
+          } = existing;
+          const {meetingLink, meetingEndedAt, postMeetingNotes, ...nextRest} =
+            next;
+          if (
+            !existing.meetingId ||
+            !canManageMeeting(updated, existing, actor) ||
+            !same(
+              {
+                ...rest,
+                scope:
+                  rest.scope === `personal:${actor}` ? 'personal' : rest.scope,
+              },
+              nextRest,
+            ) ||
+            (oldEnd && meetingEndedAt !== oldEnd)
+          ) {
+            fail(
+              403,
+              'Only the meeting owner or group moderators can update this meeting.',
+            );
+          }
+          existing.meetingLink = normalizeMeetingLink(meetingLink);
+          existing.postMeetingNotes = text(postMeetingNotes || '', 10000);
+          if (meetingEndedAt && !oldEnd) {
+            existing.meetingEndedAt = new Date().toISOString();
+          }
+          continue;
+        }
         if (old) {
           if (next || !moderator(group, actor)) {
             fail(403, 'Only group moderators can delete events.');
@@ -191,6 +229,15 @@ export async function applyChanges(
           owner: next.owner,
           color: text(next.color || 'teal', 30),
         };
+        if (next.meetingLink && !next.sourceEventId) {
+          const manager = updated.conversations.find(
+            item => item.id === (next.meetingConversation || scope),
+          );
+          if (manager?.type === 'group' && !moderator(manager, actor)) {
+            fail(403, 'Only group moderators may schedule meetings.');
+          }
+          event.meetingLink = normalizeMeetingLink(next.meetingLink);
+        }
         if (next.sourceEventId) {
           const source = updated.events.find(
             item =>

@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import {webcrypto} from 'node:crypto';
 import * as scrolling from '../../src/chat-scroll.js';
+import * as meetingLinks from '../../src/meeting-links.js';
 import * as profiles from '../../src/profile.js';
 import * as meetings from '../../src/meetings.js';
 import * as files from '../../src/files.js';
@@ -24,7 +25,7 @@ const SCENARIOS = {
   files: "page = 'messages'; selected = 'project'; tab = 'files';",
   emptySearch: "page = 'messages'; selected = 'project'; search = 'no-match';",
   groupMeetings:
-    "page = 'messages'; selected = 'project'; tab = 'meetings'; state.events[0].meetingId = 'test-room'; state.events[0].date = '2026-10-16'; state.events[0].time = '15:00';",
+    "page = 'messages'; selected = 'project'; tab = 'meetings'; state.events[0].meetingId = 'test-room'; state.events[0].meetingLink = 'https://example.com/meeting'; state.events[0].date = '2026-10-16'; state.events[0].time = '15:00';",
   directMeetings: "page = 'messages'; selected = 'jamie'; tab = 'meetings';",
 };
 
@@ -69,6 +70,7 @@ export async function renderScreens(sourcePath, profileValue, hostedData) {
     ...files,
     ...scrolling,
     ...meetings,
+    ...meetingLinks,
     ...profiles,
     ...colors,
     ...store,

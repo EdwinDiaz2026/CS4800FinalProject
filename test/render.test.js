@@ -31,8 +31,8 @@ test('existing screens retain markup apart from added navigation controls', asyn
     }
     if (name === 'groupMeetings') {
       assert.match(markup, /Friday.*3:00 PM/);
-      assert.match(markup, /Join call/);
-      assert.match(markup, /call\.html\?room=/);
+      assert.match(markup, /Join meeting/);
+      assert.match(markup, /https:\/\/example.com\/meeting/);
       continue;
     }
     if (name === 'directMeetings') {

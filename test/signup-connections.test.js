@@ -331,6 +331,9 @@ test('personal events share to DMs and groups without exposing the private calen
       date: '2026-11-01',
       time: '15:00',
       notes: 'Selected notes',
+      meetingId: randomUUID(),
+      meetingLink: 'https://example.com/meeting',
+      postMeetingNotes: 'Meeting summary',
       owner,
       color: 'teal',
     });
@@ -384,6 +387,9 @@ test('personal events share to DMs and groups without exposing the private calen
       assert.equal(view.events.length, 1);
       assert.equal(view.events[0].title, 'Shared plans');
       assert.equal(view.events[0].notes, 'Selected notes');
+      assert.equal(view.events[0].meetingLink, 'https://example.com/meeting');
+      assert.equal(view.events[0].meetingConversation, target.conversation);
+      assert.equal(view.events[0].postMeetingNotes, 'Meeting summary');
       assert.equal(view.messages[0].allowCalendarAdd, true);
       assert.ok(!view.events.some(event => event.id === privateId));
       const stored = (

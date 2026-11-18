@@ -86,31 +86,15 @@ The first-party JavaScript follows the project adaptation of the Google JavaScri
 
 ## Virtual meetings
 
-Group chats and direct messages have a **Meetings** tab. Choose **Schedule meeting** to create a calendar event with built-in calling. A group meeting lives in that group's calendar; a DM meeting lives in your personal calendar and is linked to the selected conversation. Calendar creation also has a **Virtual meeting** checkbox and, for personal events, a conversation selector. Personal meetings remain private until you select a conversation or share the event there. Ordinary events are not automatically interpreted as calls.
+Meetings use external HTTPS links, such as Zoom, Google Meet, or Teams. Group moderators can schedule a calendar meeting with a link; individuals can create a personal calendar meeting and share it into a DM or group. The event details and Meetings tab both show the link. Existing built-in meetings show a missing-link message until an authorized moderator or personal owner adds a link through **Manage meeting**.
 
-The tab reads the original event's date and time directly and displays the weekday and AM/PM time in the device's local timezone. There is no separate meeting schedule to drift out of sync. Calendar copies retain the call room, while the original meeting remains the scheduling source; repeated shares/copies do not duplicate the meeting entry. Past scheduled times are labeled without claiming the call has ended. Join is available early as well as after the scheduled time.
+A meeting becomes **Meeting in progress** at its calendar start and stays that way until manually ended. Group moderators use **Manage meeting** to mark it ended and save or revise post-meeting notes. Members can read these notes in the Meetings tab and event details. Ended meetings no longer offer Join meeting. This status tracks the plan in PlanTogether; it does not end the actual call on the external service. External meeting links do not require TURN configuration or browser camera/microphone permissions in PlanTogether.
 
-**Join call** opens the built-in WebRTC call screen in a new tab. Preview devices, enter a display name, and join with camera/microphone on or off. During the call you can mute, disable video, copy the call link, or leave. Devices disabled before joining require leaving and rejoining to enable them. Leaving or closing the page stops media tracks and closes peer connections. Browser permissions are required for camera/microphone; listen-only joining is available. Calls are limited to 8 participants.
-
-For the local demo, open the same call link in two browser tabs on this computer and use headphones. The Node server provides in-memory signaling over same-origin server-sent events and HTTP; media uses peer-to-peer WebRTC host candidates. Restart `npm run dev` after updating server code. Signaling connections close when participants leave; meeting schedules, empty-room deadlines, and ended status persist locally in `.local/meetings.json`. Calendar events persist in browser storage.
-
-This is not yet an authenticated multi-user deployment: anyone with a local room link can join, and display names are self-entered. Cross-device deployment requires accounts and server-side conversation membership checks, HTTPS, shared calendar persistence, and STUN/TURN connectivity. The server still binds only to loopback. Browser camera/microphone and two-peer media playback need manual verification; automated tests cover calendar linkage, rendering, and signaling transport/isolation.
-
-
-### Ending meetings
-
-Group moderators joining from the app see **End meeting for everyone** in the call controls. Confirmation ends the meeting, disconnects every participant, stops their media, and prevents rejoining that meeting room. **Leave call** only leaves for the current participant. Copied guest links do not carry moderator credentials. For a meeting shared with multiple groups, moderators from those groups can end the shared room.
-
-The server ends both group and direct-message meetings after **10 continuous minutes with no connected participants**. Leaving the last participant starts the timer; returning before expiry resets it. For a registered scheduled meeting that nobody joins, the timer starts at its calendar time. An occupied meeting never expires from this timer. A scheduled meeting is registered when the app loads or its event is created; the server must be running for live termination. A restart preserves ended records and catches up overdue empty deadlines. A meeting occupied at server shutdown becomes empty on restart.
-
-Ended meetings remain in the calendar and show their ended status in the Meetings tab (refreshed every 15 seconds). Schedule a new event to hold another meeting. No audio/video is stored. `.local/` is excluded from Git and blocked by the static server.
-
-Moderator roles still come from this local prototype's browser-held organization data during registration. The server requires the issued room capability to end a group call, but this is not an authentication boundary against someone modifying local data or making their own registration requests. Production must replace this bootstrap with authenticated membership checks and server-owned calendars/roles. Tests exercise permission rejection, terminal state, broadcasts, media cleanup, and timer boundaries using a controlled clock; real browser media still needs manual verification.
-
+Sharing across workspaces sends only a snapshot of the chosen event, including its meeting link, status, and notes. Updates to independent snapshots and calendar copies do not synchronize automatically. Existing calendar-copy permissions still apply. Group links and notes are editable only by moderators; private personal meetings are editable only by their owners, enforced by the server.
 
 ## Deleting group calendar events
 
-Group moderators can open an event and choose **Delete event**, then confirm. The permission follows the event's group calendar, so moderators cannot delete personal events merely shared into the group or events in another group. Deletion preserves independent calendar copies; existing chat shares show that the source event is unavailable. A failed save restores the event. Deleting a meeting event removes the calendar entry; ending an active call for everyone remains a separate moderator action inside the call. These local role checks require server-side enforcement when real accounts are added.
+Group moderators can open an event and choose **Delete event**, then confirm. The permission follows the event's group calendar, so moderators cannot delete personal events merely shared into the group or events in another group. Deletion preserves independent calendar copies; existing chat shares show that the source event is unavailable. A failed save restores the event. Deleting a meeting event removes the calendar entry; marking a meeting ended is a separate action under Manage meeting. These local role checks require server-side enforcement when real accounts are added.
 
 ## Profile customization
 
