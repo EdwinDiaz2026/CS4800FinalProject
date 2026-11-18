@@ -26,6 +26,7 @@ const types = {
   '.mjs': 'text/javascript',
   '.css': 'text/css',
   '.wasm': 'application/wasm',
+  '.svg': 'image/svg+xml',
 };
 const server = http.createServer(async (request, response) => {
   response.setHeader('Cache-Control', 'no-store');
@@ -65,7 +66,13 @@ const server = http.createServer(async (request, response) => {
     };
     const relative = pages[pathname] || pathname.slice(1);
     const allowed =
-      ['welcome.html', 'hosted.html', 'call.html'].includes(relative) ||
+      [
+        'welcome.html',
+        'hosted.html',
+        'call.html',
+        'src/logo-mark.svg',
+        'src/favicon.svg',
+      ].includes(relative) ||
       /^src\/[a-z0-9-]+\.(js|css)$/.test(relative) ||
       /^node_modules\/pdfjs-dist\/(build|wasm|standard_fonts|cmaps)\/[a-zA-Z0-9_.-]+$/.test(
         relative,
