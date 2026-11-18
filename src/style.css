@@ -14,11 +14,11 @@
 [data-theme="dark"] main,[data-theme="dark"] dialog{background:#19221d;color:#e0eae3}
 [data-theme="dark"] .sidebar{background:#151e19;border-color:var(--line)}
 [data-theme="dark"] .details{background:#17201b}
-[data-theme="dark"] :is(.workspace,.workspace-icon,.profile,.event-card,.secondary,dialog,#composer){border-color:var(--line)}
+[data-theme="dark"] :is(.workspace,.workspace-icon,.profile,.event-card,.secondary,dialog),[data-theme="dark"] #composer{border-color:var(--line)}
 [data-theme="dark"] :is(.workspace-icon,.group-icon,.welcome-icon,.tip,.event-date,.compact .event-date,.tabs button span,.you,.theme-control select){background:#28382e;color:#b8d4b0}
 [data-theme="dark"] :is(.nav.active,.conversation.selected){background:#2a4134;color:#c1ebd3}
 [data-theme="dark"] .count{background:#3c5543;color:#dfedde}
-[data-theme="dark"] :is(.event-card,#composer){background:#1e2b23}
+[data-theme="dark"] .event-card,[data-theme="dark"] #composer{background:#1e2b23}
 [data-theme="dark"] .compact{background:transparent}
 [data-theme="dark"] :is(.search-wrap input,form label input,form select,form label textarea){background:#1e2b23;color:#d5e3d7;border-color:#425749}
 [data-theme="dark"] #composer textarea{color:#d5e3d7}
@@ -57,14 +57,14 @@ form .color-option input{position:absolute;opacity:0;width:100%;height:100%;marg
 .color-option input:checked+.color-swatch>span{visibility:visible}
 .color-option input:checked+.color-swatch{outline:2px solid currentColor;outline-offset:2px}
 .color-option input:focus-visible+.color-swatch{outline:3px solid var(--green);outline-offset:2px}
-.event-card[style]{border-left:4px solid var(--event-color)}
+.event-card[style]{border-left:4px solid var(--ap-accent)}
 .event-card.compact[style]{padding-left:10px}
-.event-card[style] .event-date{background:color-mix(in srgb,var(--event-color) 22%,white);color:#263c3a}
+.event-card[style] .event-date{background:var(--ap-soft);color:var(--ap-text)}
 .calendar-event[style]{background:color-mix(in srgb,var(--event-color) 18%,white);border-left:4px solid var(--event-color);color:#263c3a}
 .calendar-event[style] :is(b,small){color:#45594c}
 .event-color-label{display:flex;align-items:center;gap:8px;margin-top:16px;font-size:11px;text-transform:capitalize}
 .event-color-label>span{background:var(--event-color);width:14px;height:14px;border-radius:4px}
-[data-theme="dark"] .event-card[style] .event-date{background:color-mix(in srgb,var(--event-color) 30%,#19221d);color:#eff6ef}
+
 [data-theme="dark"] .calendar-event[style]{background:color-mix(in srgb,var(--event-color) 30%,#19221d);border-color:var(--event-color);color:#eff6ef}
 [data-theme="dark"] .calendar-event[style] :is(b,small){color:#e0eadf}
 @media(max-width:480px){.color-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}.color-swatch{height:30px}}
@@ -374,12 +374,14 @@ button:disabled{cursor:default;opacity:.55}
 @media(max-width:900px){.today-grid{grid-template-columns:1fr}.tabs .private-label{display:none}}
 @media(max-width:720px){.planning-page{padding:20px 18px}.planning-page .calendar-toolbar{flex-wrap:wrap}.today-stats{gap:8px}.today-stats>div{padding:12px}.today-stats strong{font-size:24px}.planning-card{padding:16px}.poll-options li{flex-direction:column}}
 
-/* Color appearances layer over light/dark so previews and event colors retain
-   their existing contrast and user-selected meaning. */
-:root[data-appearance="ocean"]{--ap-bg:#f2f8fc;--ap-panel:#fff;--ap-side:#e5f0f7;--ap-soft:#dcecf8;--ap-active:#c7e1f3;--ap-text:#203c50;--ap-muted:#526b7d;--ap-accent:#16618e;--ap-button-text:#fff;--ap-line:#cbdde9}
-:root[data-appearance="lavender"]{--ap-bg:#f8f5fc;--ap-panel:#fff;--ap-side:#eee7f7;--ap-soft:#eee5fa;--ap-active:#dfd1f3;--ap-text:#40344f;--ap-muted:#6c5e7b;--ap-accent:#71519e;--ap-button-text:#fff;--ap-line:#ded3e9}
-:root[data-appearance="sunset"]{--ap-bg:#fff8f2;--ap-panel:#fffdfa;--ap-side:#faecdf;--ap-soft:#f9e7d8;--ap-active:#f3d5bc;--ap-text:#513a2d;--ap-muted:#7d6251;--ap-accent:#a34f29;--ap-button-text:#fff;--ap-line:#e9d6c6}
-:root[data-appearance="midnight"]{--ap-bg:#000000;--ap-panel:#080808;--ap-side:#000000;--ap-soft:#191919;--ap-active:#292929;--ap-text:#f2f2f2;--ap-muted:#b0b0b0;--ap-accent:#e5e5e5;--ap-button-text:#080808;--ap-line:#333333}
+/* Shared palette tokens also cover Sage, Forest, and their System variants. */
+:root{--ap-panel:#ffffff;--ap-soft:#e8f0e3;--ap-text:#263c3a;--ap-muted:#56694f;--ap-accent:#236654;--ap-line:#dce5d6;--ap-overlay:#1d352f55;--ap-shadow:#18352126}
+:root[data-theme="dark"]{--ap-panel:#19221d;--ap-soft:#28382e;--ap-text:#e0eae3;--ap-muted:#a6b8a8;--ap-accent:#8acbb0;--ap-line:#33433a;--ap-overlay:#050c09aa;--ap-shadow:#050c0966}
+/* Custom appearances override the resolved light/dark palette. */
+:root[data-appearance="ocean"]{--ap-overlay:#102e4655;--ap-shadow:#102e4626;--ap-bg:#f2f8fc;--ap-panel:#fff;--ap-side:#e5f0f7;--ap-soft:#dcecf8;--ap-active:#c7e1f3;--ap-text:#203c50;--ap-muted:#526b7d;--ap-accent:#16618e;--ap-button-text:#fff;--ap-line:#cbdde9}
+:root[data-appearance="lavender"]{--ap-overlay:#33204455;--ap-shadow:#33204426;--ap-bg:#f8f5fc;--ap-panel:#fff;--ap-side:#eee7f7;--ap-soft:#eee5fa;--ap-active:#dfd1f3;--ap-text:#40344f;--ap-muted:#6c5e7b;--ap-accent:#71519e;--ap-button-text:#fff;--ap-line:#ded3e9}
+:root[data-appearance="sunset"]{--ap-overlay:#48261755;--ap-shadow:#48261726;--ap-bg:#fff8f2;--ap-panel:#fffdfa;--ap-side:#faecdf;--ap-soft:#f9e7d8;--ap-active:#f3d5bc;--ap-text:#513a2d;--ap-muted:#7d6251;--ap-accent:#a34f29;--ap-button-text:#fff;--ap-line:#e9d6c6}
+:root[data-appearance="midnight"]{--ap-overlay:#000000b3;--ap-shadow:#00000080;--ap-bg:#000000;--ap-panel:#080808;--ap-side:#000000;--ap-soft:#191919;--ap-active:#292929;--ap-text:#f2f2f2;--ap-muted:#b0b0b0;--ap-accent:#e5e5e5;--ap-button-text:#080808;--ap-line:#333333}
 :root:is([data-appearance="ocean"],[data-appearance="lavender"],[data-appearance="sunset"],[data-appearance="midnight"]){--green:var(--ap-accent);--muted:var(--ap-muted);--line:var(--ap-line);background:var(--ap-bg);color:var(--ap-text)}
 [data-appearance]:not([data-appearance="system"]):not([data-appearance="light"]):not([data-appearance="dark"]) :is(main,dialog,.settings-page,.planning-card){background:var(--ap-panel);color:var(--ap-text)}
 :root:is([data-appearance="ocean"],[data-appearance="lavender"],[data-appearance="sunset"],[data-appearance="midnight"]) :is(.sidebar,.details){background:var(--ap-side);border-color:var(--ap-line)}
@@ -402,3 +404,13 @@ button:disabled{cursor:default;opacity:.55}
 :root[data-appearance="midnight"] :is(.welcome p,.date-divider,.message-meta time,.event-detail>span,.event-detail .owner,.icon-button,.composer-note,.local-badge,.sidebar-bottom>p,.section-label button,.breadcrumb span){color:var(--ap-muted)}
 :root[data-appearance="midnight"] :is(input,textarea)::placeholder{color:var(--ap-muted)}
 :root[data-appearance="midnight"] #toast{background:#e5e5e5;color:#080808}
+
+/* Shared and upcoming event cards belong to the viewer's appearance.
+   Calendar entries retain the separately chosen event color. */
+:root[data-theme] .event-card{background:var(--ap-panel);color:var(--ap-text);border-color:var(--ap-line);border-left-color:var(--ap-accent)}
+:root[data-theme] .event-card .event-date{background:var(--ap-soft);color:var(--ap-text)}
+:root[data-theme] .event-card :is(.event-title,.event-date strong){color:var(--ap-text)}
+:root[data-theme] .event-card :is(.event-detail>span,.icon-button){color:var(--ap-muted)}
+:root[data-theme] dialog{border-color:var(--ap-line);box-shadow:0 20px 90px var(--ap-shadow)}
+:root[data-theme] dialog::backdrop{background:var(--ap-overlay)}
+:root[data-theme] dialog:focus-visible{outline:2px solid var(--ap-accent);outline-offset:3px}

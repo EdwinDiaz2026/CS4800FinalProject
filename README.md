@@ -47,7 +47,7 @@ Use **Settings → Appearance → Theme** to choose **System**, **Sage** (soft g
 
 ## Event colors
 
-New personal and group events offer 36 named colors (12 color families, each with soft, vivid, and deep shades). Select a swatch with the mouse or use arrow keys in the color radio group. Colors are saved with events and appear on calendar entries, upcoming-event cards, shared cards, and event details in both themes. Existing events without a color use vivid teal. Colors are manually chosen organizational labels, not automatic author identifiers; responsible-person names remain visible.
+New personal and group events offer 36 named colors (12 color families, each with soft, vivid, and deep shades). Select a swatch with the mouse or use arrow keys in the color radio group. Colors are saved with events and appear on calendar entries and event details. Shared and upcoming-event cards follow the viewer’s appearance theme. Existing events without a color use vivid teal. Colors are manually chosen organizational labels, not automatic author identifiers; responsible-person names remain visible.
 
 ## Connections
 
@@ -167,3 +167,5 @@ instances, task conflicts, finalization retries, dashboard filtering, and views.
 
 
 Additional appearances are available in **Settings → Appearance → Theme**: **Ocean** (cool blue), **Lavender** (soft purple), **Sunset** (warm peach), and **Midnight** (black). They work alongside System, Sage, and Forest, persist in this browser, and synchronize between tabs. Calendar event colors and profile avatar colors retain their own selections.
+
+Shared and upcoming-event cards, popup backdrops, shadows, and popup focus outlines follow the selected appearance. Midnight uses neutral black and gray; the other themes use their corresponding palette. Calendar entries retain their individually selected event colors.
