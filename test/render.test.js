@@ -41,6 +41,9 @@ test('existing screens retain markup apart from added navigation controls', asyn
       continue;
     }
     const originalMarkup = markup
+      .replace(/<nav class="mobile-navigation"[\s\S]*?<\/nav>/g, '')
+      .replace(/<button class="mobile-workspace"[^>]*>[\s\S]*?<\/button>/g, '')
+      .replace(/<div class="mobile-agenda"[\s\S]*?<\/div>/g, '')
       .replace(/<button class="nav [^"]*" data-page="today">.*?<\/button>/g, '')
       .replace(/<button data-tab="(?:tasks|polls)"[^>]*>.*?<\/button>/g, '')
       .replace(

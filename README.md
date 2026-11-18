@@ -169,3 +169,27 @@ instances, task conflicts, finalization retries, dashboard filtering, and views.
 Additional appearances are available in **Settings → Appearance → Theme**: **Ocean** (cool blue), **Lavender** (soft purple), **Sunset** (warm peach), and **Midnight** (black). They work alongside System, Sage, and Forest, persist in this browser, and synchronize between tabs. Calendar event colors and profile avatar colors retain their own selections.
 
 Shared and upcoming-event cards, popup backdrops, shadows, and popup focus outlines follow the selected appearance. Midnight uses neutral black and gray; the other themes use their corresponding palette. Calendar entries retain their individually selected event colors.
+
+
+## Phone layout
+
+At widths up to 720px, the workspace uses full-width content with labeled bottom
+navigation: **Today**, **Chats**, **Calendar**, **People**, and **More**. Tap the
+workspace name at the top to switch organizations. Chats opens a searchable
+conversation list with group and direct-message creation; More links to profile,
+account, appearance, and workspace settings.
+
+Personal and group calendars show a chronological agenda for the selected month
+on phones, with the existing previous/next month, Today, event details, and event
+creation controls. Desktop retains the month grid. Group tabs scroll horizontally
+and keep the selected tab in view. Group membership controls remain available.
+
+Phone forms use larger input text and touch targets. Dialogs scroll within the
+visible screen and keep their close control available. Safe-area padding supports
+notched screens, and the visual viewport adjusts the app for software keyboards
+without interfering with pinch zoom. On touch devices, Enter adds a line break
+in chat; use Send to send. Desktop keyboard shortcuts remain available.
+
+Validation includes narrow browser viewports and automated viewport/agenda tests;
+physical iOS and Android keyboard behavior should also be checked during release
+acceptance testing.

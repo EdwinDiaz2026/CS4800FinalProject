@@ -414,3 +414,119 @@ button:disabled{cursor:default;opacity:.55}
 :root[data-theme] dialog{border-color:var(--ap-line);box-shadow:0 20px 90px var(--ap-shadow)}
 :root[data-theme] dialog::backdrop{background:var(--ap-overlay)}
 :root[data-theme] dialog:focus-visible{outline:2px solid var(--ap-accent);outline-offset:3px}
+
+/* Phone navigation and agenda use the same palette as the desktop workspace. */
+.mobile-navigation,.mobile-workspace,.mobile-agenda{display:none}
+.mobile-chat-search{display:block;font-size:14px;margin:18px 0}
+.mobile-chat-search input{display:block;width:100%;padding:12px;margin-top:8px;border:1px solid var(--line);border-radius:8px;background:var(--ap-panel);color:var(--ap-text)}
+.mobile-conversations .conversation{display:flex;min-height:48px;font-size:15px;gap:12px;border-bottom:1px solid var(--line);border-radius:0}
+.mobile-conversations .conversation[hidden]{display:none}
+.mobile-chat-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
+.mobile-chat-actions .secondary{margin:0;min-height:44px;flex:1}
+.mobile-more-links{display:grid;gap:8px}
+.mobile-more-links :is(a,button){display:flex;justify-content:space-between;text-align:left;gap:16px;align-items:center;min-height:52px;padding:12px;border-bottom:1px solid var(--line);font-size:15px}
+@media(max-width:720px){
+  html:has(#app),body:has(>#app){height:100%;overflow:hidden}
+  #app{height:var(--mobile-app-height,100dvh);min-height:0;flex-direction:column;overflow:hidden;padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+  #workspace-sidebar{display:none}
+  #app>main{height:auto;flex:1;min-height:0;overflow:hidden}
+  .topbar{height:52px;padding:0 16px;gap:12px}
+  .topbar .mobile-menu,.topbar .breadcrumb{display:none}
+  .mobile-workspace{display:flex;align-items:center;gap:10px;min-width:0;min-height:44px;font-size:15px;font-weight:650;text-align:left;padding:8px 0;max-width:100%}
+  .mobile-workspace>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #sync-status{margin-left:auto;font-size:11px;white-space:nowrap}
+  .mobile-navigation{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));flex-shrink:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--ap-panel);color:var(--ap-text);gap:4px}
+  .mobile-navigation button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:50px;border-radius:10px;font-size:11px;font-weight:600;padding:4px}
+  .mobile-navigation button>span:first-child{font-size:22px;line-height:24px}
+  .mobile-navigation [aria-current=page]{background:var(--ap-soft);color:var(--ap-accent)}
+  .page-heading{padding:20px 16px;flex-shrink:0}
+  .page-heading h1{font-size:26px}
+  .page-heading p,.calendar-toolbar p{font-size:14px;line-height:1.5}
+  .planning-page{padding:20px 16px}
+  .planning-page .page-heading{padding:0 0 20px}
+  .today-stats>div{padding:12px 10px}
+  .today-stats span{font-size:12px;line-height:1.4}
+  .today-list .text-button,.planning-actions .text-button{font-size:14px;min-height:44px;display:inline-flex;align-items:center;margin-top:0}
+  button.primary,button.secondary,a.primary{min-height:44px;font-size:14px;padding:10px 14px}
+  .icon-button{min-width:44px;min-height:44px;font-size:22px}
+  :is(input,textarea,select),form :is(input,textarea,select),.connection-dialog input,.connections-search input,.search-wrap input{font-size:16px}
+  .chat-heading{padding:12px 16px;flex-shrink:0}
+  .chat-heading>div:nth-child(2){min-width:0;flex:1}
+  .chat-heading h1{font-size:19px;overflow-wrap:anywhere}
+  .chat-heading p{display:none}
+  .chat-heading .members{display:flex;min-width:44px;min-height:44px;padding:4px;margin-left:auto}
+  .members .avatar:not(:first-child){display:none}
+  .tabs{height:50px;gap:18px;padding:0 16px;scroll-padding-inline:16px;overscroll-behavior-x:contain}
+  .tabs button{font-size:14px;min-height:44px;flex-shrink:0}
+  .tabs button span{font-size:11px}
+  .chat-panel{padding:0 12px;min-height:0}
+  .search-wrap{width:100%;margin:8px 0;flex-shrink:0}
+  .search-wrap input{min-height:44px;padding:10px 8px}
+  .message-list{overscroll-behavior-y:contain}
+  .welcome{padding:8px 0 16px}
+  .welcome h2{font-size:16px}
+  .welcome-icon{display:none}
+  .welcome p{font-size:12px}
+  .message-body{min-width:0}
+  .message-body>p{font-size:15px;line-height:1.6;overflow-wrap:anywhere}
+  .message-meta{flex-wrap:wrap;gap:6px}
+  .message-meta strong{font-size:13px}
+  .message-meta .delete-message{min-height:36px;font-size:12px;padding:6px}
+  #composer{margin-top:8px;padding:10px;flex-shrink:0}
+  #composer textarea{font-size:16px;min-height:44px;max-height:120px;resize:vertical}
+  .composer-footer{gap:4px;flex-wrap:nowrap}
+  .composer-footer :is(.subtle,.primary){font-size:13px;min-height:44px;padding:8px}
+  .composer-footer .send{margin-left:auto;white-space:nowrap}
+  .composer-footer .send span{margin-left:4px}
+  .composer-note{display:none}
+  .event-card{width:100%;max-width:100%;padding:12px;gap:10px}
+  .event-detail{min-width:0;flex:1}
+  .event-card .event-title{font-size:14px;min-height:44px}
+  .event-card .event-detail>span{font-size:12px}
+  .calendar-section{min-height:0;flex:1;padding:16px;overflow-y:auto}
+  .calendar-grid{display:none}
+  .calendar-toolbar{padding:16px;flex-shrink:0;flex-wrap:wrap;align-items:center}
+  .calendar-toolbar h2{font-size:18px}
+  .month-bar{gap:12px;flex-wrap:wrap}
+  .month-bar h2{font-size:18px}
+  .month-bar>div{display:flex;align-items:center;gap:4px}
+  .month-bar .secondary{margin:0}
+  .mobile-agenda{display:block}
+  .agenda-day{margin-bottom:24px}
+  .agenda-day h3{font-size:14px;color:var(--ap-muted);margin:0 0 8px}
+  .agenda-day ul{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .agenda-day li+li{border-top:1px solid var(--line)}
+  .agenda-day button{display:flex;align-items:center;text-align:left;width:100%;gap:12px;padding:16px 12px;min-height:72px;background:var(--ap-panel);color:var(--ap-text)}
+  .agenda-day time{font-size:14px;flex-shrink:0;font-variant-numeric:tabular-nums}
+  .agenda-day button>span:nth-child(2){flex:1;min-width:0}
+  .agenda-day strong{display:block;font-size:15px;overflow-wrap:anywhere}
+  .agenda-day small{display:block;font-size:12px;color:var(--ap-muted);margin-top:6px}
+  .mobile-agenda .empty{font-size:15px;line-height:1.7}
+  dialog:not(.file-viewer){width:calc(100% - 16px);max-width:560px;max-height:calc(var(--mobile-app-height,100dvh) - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));padding:20px;border-radius:18px;overflow-y:auto;overscroll-behavior:contain}
+  .dialog-title{position:sticky;top:-20px;background:var(--ap-panel);padding:12px 0;margin-top:-12px;z-index:2;gap:12px}
+  .dialog-title h2{font-size:21px}
+  form label{font-size:14px;margin:16px 0}
+  form .check{min-height:44px}
+  form .check input{min-width:20px;min-height:20px}
+  .form-row{flex-wrap:wrap}
+  .form-row label{flex:1 1 140px}
+  .event-popup-actions :is(a,button){min-height:44px;font-size:14px}
+  .connections-content{padding:0 16px 20px}
+  .connection-info h2{font-size:16px}
+  .connection-info p{font-size:13px;line-height:1.5}
+  .connection-groups button{min-height:40px;font-size:12px}
+  #app:has(.settings-sidebar){overflow-y:auto}
+  #app>.settings-main{overflow:visible;flex:none;padding:24px 16px}
+  .settings-sidebar{flex-shrink:0;padding:16px;background:var(--ap-panel)}
+  .settings-back{font-size:14px;min-height:44px;display:flex;align-items:center;margin-bottom:8px}
+  .settings-sidebar nav{gap:4px;flex-wrap:nowrap;overflow-x:auto}
+  .settings-sidebar nav a{font-size:13px;padding:12px;min-height:44px;white-space:nowrap}
+  .appearance-settings{padding:18px}
+  #toast{bottom:calc(82px + env(safe-area-inset-bottom));width:max-content;max-width:calc(100% - 32px);text-align:center}
+  #app>main.auth-shell{overflow-y:auto;max-height:100dvh;margin:0 auto}
+}
+
+@media(max-width:720px){
+  :root[data-keyboard-open="true"] .mobile-navigation{display:none}
+  :root[data-keyboard-open="true"] .chat-heading{padding-top:6px;padding-bottom:6px}
+}

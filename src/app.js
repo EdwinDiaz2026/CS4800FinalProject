@@ -1,3 +1,4 @@
+import {installMobileViewport} from './mobile.js';
 import {applyPlanningCommand} from './planning.js';
 import {renderTasks, renderPolls, renderToday} from './planning-view.js';
 import {trackChatScroll} from './chat-scroll.js';
@@ -1297,6 +1298,65 @@ function renderSettings(section) {
   }
 }
 
+function mobileNavigation() {
+  const item = (label, icon, attributes, active = false) =>
+    `<button ${attributes} ${active ? 'aria-current="page"' : ''}><span aria-hidden="true">${icon}</span><span>${label}</span></button>`;
+  return `<nav class="mobile-navigation" aria-label="Main navigation">
+    ${item('Today', '☀', 'data-page="today"', page === 'today')}
+    ${item('Chats', '☷', 'id="mobile-chats" aria-haspopup="dialog"', page === 'messages')}
+    ${item('Calendar', '▦', 'data-page="calendar"', page === 'calendar')}
+    ${item('People', '♧', 'data-page="connections"', page === 'connections')}
+    ${item('More', '•••', 'id="mobile-more" aria-haspopup="dialog"', page === 'workspace-settings')}
+    </nav>`;
+}
+
+function mobileAgenda(list) {
+  const prefix = localDate(month).slice(0, 7);
+  const events = list.filter(event => event.date.startsWith(prefix));
+  const dates = [...new Set(events.map(event => event.date))];
+  return `<div class="mobile-agenda" aria-label="Monthly agenda">${
+    dates
+      .map(
+        date =>
+          `<section class="agenda-day"><h3>${date === localDate(new Date()) ? 'Today · ' : ''}${escapeHtml(new Date(date + 'T12:00:00').toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric'}))}</h3><ul>${events
+            .filter(event => event.date === date)
+            .map(
+              event =>
+                `<li><button data-detail="${escapeHtml(event.id)}"><time datetime="${escapeHtml(date + 'T' + event.time)}">${escapeHtml(event.time)}</time><span><strong>${escapeHtml(event.title)}</strong><small>${escapeHtml(displayName(event.owner))}</small></span><span aria-hidden="true">›</span></button></li>`,
+            )
+            .join('')}</ul></section>`,
+      )
+      .join('') ||
+    '<p class="empty">No events this month. Use Create event to add a plan, or browse another month.</p>'
+  }</div>`;
+}
+
+function openMobileMore() {
+  dialog(
+    'Your workspace',
+    `<div class="mobile-more-links">
+    <a href="#settings/profile">Profile & account settings <span aria-hidden="true">›</span></a>
+    <a href="#settings/personalize">Appearance <span aria-hidden="true">›</span></a>
+    ${!isPersonal() ? '<button id="mobile-workspace-settings">Workspace settings <span aria-hidden="true">›</span></button>' : ''}
+    <button id="mobile-switch-workspace">Switch workspace <span aria-hidden="true">›</span></button>
+    </div>`,
+  );
+  document.querySelectorAll('.mobile-more-links a').forEach(link => {
+    link.onclick = () => query('#dialog').close();
+  });
+  query('#mobile-switch-workspace').onclick = () => {
+    query('#dialog').close();
+    organizationPicker();
+  };
+  if (query('#mobile-workspace-settings')) {
+    query('#mobile-workspace-settings').onclick = () => {
+      query('#dialog').close();
+      page = 'workspace-settings';
+      render();
+    };
+  }
+}
+
 function render() {
   saveChatScroll();
   if (settingsSection()) {
@@ -1347,13 +1407,14 @@ function render() {
     `${escapeHtml(profile.title || organization.name)}`,
     '</small></div></a></div></aside><main><header ',
     'class="topbar"><button class="mobile-menu" id="mobile-menu" ',
-    'aria-label="Open conversations">☰</button><div ',
+    'aria-label="Open conversations">☰</button>',
+    `<button class="mobile-workspace" id="mobile-workspace" aria-label="Switch workspace: ${escapeHtml(workspaceName())}" aria-haspopup="dialog"><span>${escapeHtml(workspaceName())}</span><span aria-hidden="true">⌄</span></button><div `,
     `class="breadcrumb">${escapeHtml(workspaceName())}`,
     ' <span>/</span> ',
     `${page === 'today' ? 'Today' : page === 'workspace-settings' ? 'Workspace settings' : page === 'calendar' ? 'My calendar' : page === 'connections' ? directoryLabel() : 'Messages'}`,
     '</div><span class="demo-note">Demo workspace · saved on this ',
     `browser</span>${window.commonroomServer ? '<small id="sync-status" role="status">Connected</small>' : ''}</header>${renderMainContent(conversation)}`,
-    '</main>',
+    `</main>${mobileNavigation()}`,
   ].join('');
   if (window.commonroomServer) {
     document
@@ -1523,7 +1584,7 @@ function calendar(scope) {
     'class="icon-button" id="next" aria-label="Next ',
     'month">›</button></div></div><div class="calendar-grid">',
     `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(date => `<div class="weekday">${date}</div>`).join('')}`,
-    `${cells}</div><div class="calendar-legend"><span></span>`,
+    `${cells}</div>${mobileAgenda(list)}<div class="calendar-legend"><span></span>`,
     `${scope === 'personal' ? 'Personal events · share only the events you choose' : 'Group events · visible to all group members'}`,
     '</div></section>',
   ].join('');
@@ -2231,10 +2292,10 @@ function bindConnectionSearch() {
   }
   if (query('#connection-search')) {
     query('#connection-search').oninput = event => {
-      const query = event.target.value.trim().toLowerCase();
+      const term = event.target.value.trim().toLowerCase();
       let count = 0;
       document.querySelectorAll('[data-person]').forEach(row => {
-        row.hidden = !row.dataset.person.includes(query);
+        row.hidden = !row.dataset.person.includes(term);
         if (!row.hidden) {
           count++;
         }
@@ -2253,40 +2314,68 @@ function bindThemeSelect() {
 }
 
 function bindMobileMenu() {
-  if (query('#mobile-menu')) {
-    query('#mobile-menu').onclick = () => {
-      dialog(
-        'Your conversations',
-        [
-          '<div class="mobile-conversations">',
-          `${renderMobileConversationLinks()}`,
-          '</div><button class="secondary" id="mobile-group">+ ',
-          'Group</button><button class="secondary" id="mobile-dm">+ Direct ',
-          'message</button>',
-        ].join(''),
-      );
-      document.querySelectorAll('[data-mobile-id]').forEach(
-        button =>
-          (button.onclick = () => {
-            switchConversationWorkspace(button.dataset.mobileId);
-            selected = button.dataset.mobileId;
-            page = 'messages';
-            tab = 'chat';
-            search = '';
-            query('#dialog').close();
-            render();
-          }),
-      );
+  const openChats = () => {
+    dialog(
+      'Your conversations',
+      [
+        '<label class="mobile-chat-search">Find a conversation<input id="mobile-chat-search" type="search" placeholder="Search chats" autocomplete="off"></label><div class="mobile-conversations">',
+        `${renderMobileConversationLinks()}`,
+        '</div><p id="mobile-chats-empty" class="muted" hidden>No conversations found. Start a group or direct message below.</p><div class="mobile-chat-actions"><button class="secondary" id="mobile-group">+ ',
+        'Group</button><button class="secondary" id="mobile-dm">+ Direct ',
+        'message</button></div>',
+      ].join(''),
+    );
+    document.querySelectorAll('[data-mobile-id]').forEach(
+      button =>
+        (button.onclick = () => {
+          switchConversationWorkspace(button.dataset.mobileId);
+          selected = button.dataset.mobileId;
+          page = 'messages';
+          tab = 'chat';
+          search = '';
+          query('#dialog').close();
+          render();
+        }),
+    );
 
-      query('#mobile-group').onclick = () => {
-        query('#dialog').close();
-        newConversation('group');
-      };
-      query('#mobile-dm').onclick = () => {
-        query('#dialog').close();
-        newConversation('dm');
-      };
+    const filterChats = () => {
+      const term = query('#mobile-chat-search').value.toLowerCase().trim();
+      let count = 0;
+      document.querySelectorAll('[data-mobile-id]').forEach(button => {
+        button.hidden = !button.textContent.toLowerCase().includes(term);
+        if (!button.hidden) {
+          count++;
+        }
+      });
+      query('#mobile-chats-empty').hidden = count > 0;
     };
+    query('#mobile-chat-search').oninput = filterChats;
+    filterChats();
+    query('#mobile-group').onclick = () => {
+      query('#dialog').close();
+      newConversation('group');
+    };
+    query('#mobile-dm').onclick = () => {
+      query('#dialog').close();
+      newConversation('dm');
+    };
+  };
+  for (const selector of ['#mobile-menu', '#mobile-chats']) {
+    if (query(selector)) {
+      query(selector).onclick = openChats;
+    }
+  }
+  if (query('#mobile-more')) {
+    query('#mobile-more').onclick = openMobileMore;
+  }
+  if (query('#mobile-workspace')) {
+    query('#mobile-workspace').onclick = organizationPicker;
+  }
+  if (window.matchMedia?.('(max-width: 720px)').matches) {
+    query('.tabs .chosen')?.scrollIntoView({
+      block: 'nearest',
+      inline: 'nearest',
+    });
   }
 }
 
@@ -2543,6 +2632,9 @@ function sendMessage(event) {
 }
 
 function handleMessageKeyDown(event) {
+  if (event.isComposing || window.matchMedia?.('(pointer: coarse)').matches) {
+    return;
+  }
   if (event.key === 'Enter' && !event.shiftKey) {
     event.preventDefault();
     query('#composer').requestSubmit();
@@ -2818,3 +2910,5 @@ if (window.commonroomServer) {
 }
 
 window.addEventListener?.('hashchange', () => render());
+
+installMobileViewport(window, document);
