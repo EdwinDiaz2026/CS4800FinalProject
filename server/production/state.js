@@ -25,7 +25,13 @@ export function visibleState(state, actor) {
       ...event,
       scope: event.scope === `personal:${actor}` ? 'personal' : event.scope,
     }));
-  return {conversations, messages, events};
+  return {
+    conversations,
+    messages,
+    events,
+    tasks: (state.tasks || []).filter(item => ids.has(item.conversation)),
+    polls: (state.polls || []).filter(item => ids.has(item.conversation)),
+  };
 }
 
 function changes(before, after) {

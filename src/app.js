@@ -1,3 +1,5 @@
+import {applyPlanningCommand} from './planning.js';
+import {renderTasks, renderPolls, renderToday} from './planning-view.js';
 import {trackChatScroll} from './chat-scroll.js';
 import {
   loadProfile,
@@ -66,9 +68,7 @@ function saveChatScroll() {
 const meetingRegistrations = new Map();
 let meetingStatusTimer;
 let selected = state.conversations[0]?.id;
-let page = window.commonroomServer?.openConversation
-  ? 'messages'
-  : 'connections';
+let page = window.commonroomServer?.openConversation ? 'messages' : 'today';
 let tab = 'chat';
 let search = '';
 let month = new Date();
@@ -242,6 +242,12 @@ function renderGroupCalendarTab(conversation) {
 }
 
 function renderConversationContent(conversation) {
+  if (conversation.type === 'group' && tab === 'tasks') {
+    return renderTasks(state, conversation, people[0], displayName);
+  }
+  if (conversation.type === 'group' && tab === 'polls') {
+    return renderPolls(state, conversation, people[0], displayName);
+  }
   if (tab === 'meetings') {
     return meetingsPage(conversation);
   }
@@ -357,6 +363,9 @@ function bindWorkspaceSettings() {
 }
 
 function renderMainContent(conversation) {
+  if (page === 'today') {
+    return renderToday(organizations.organizations, people[0]);
+  }
   if (page === 'workspace-settings' && !isPersonal()) {
     return workspaceSettings();
   }
@@ -395,6 +404,9 @@ function renderMainContent(conversation) {
           `${filesFor(state, conversation.id).length}`,
           '</span></button>',
           `<button data-tab="meetings" class="${tab === 'meetings' ? 'chosen' : ''}">Meetings <span>${meetingsFor(state, conversation.id, people[0]).length}</span></button>`,
+          conversation.type === 'group'
+            ? `<button data-tab="tasks" class="${tab === 'tasks' ? 'chosen' : ''}">Tasks</button><button data-tab="polls" class="${tab === 'polls' ? 'chosen' : ''}">Polls</button>`
+            : '',
           '<span class="private-label">',
           `${conversation.type === 'group' ? 'Shared with this group' : 'Direct conversation'}`,
           `</span></div>${renderConversationContent(conversation)}`,
@@ -1318,6 +1330,7 @@ function render() {
     '</span></button><button class="nav ',
     `${page === 'calendar' ? 'active' : ''}`,
     '" data-page="calendar"><span>▦</span> My calendar</button>',
+    `<button class="nav ${page === 'today' ? 'active' : ''}" data-page="today"><span>☀</span> Today</button>`,
     !isPersonal()
       ? `<button class="nav ${page === 'workspace-settings' ? 'active' : ''}" data-page="workspace-settings" aria-label="Workspace settings" title="Workspace settings"><span aria-hidden="true">⚙</span> Workspace settings</button>`
       : '',
@@ -1337,7 +1350,7 @@ function render() {
     'aria-label="Open conversations">☰</button><div ',
     `class="breadcrumb">${escapeHtml(workspaceName())}`,
     ' <span>/</span> ',
-    `${page === 'workspace-settings' ? 'Workspace settings' : page === 'calendar' ? 'My calendar' : page === 'connections' ? directoryLabel() : 'Messages'}`,
+    `${page === 'today' ? 'Today' : page === 'workspace-settings' ? 'Workspace settings' : page === 'calendar' ? 'My calendar' : page === 'connections' ? directoryLabel() : 'Messages'}`,
     '</div><span class="demo-note">Demo workspace · saved on this ',
     `browser</span>${window.commonroomServer ? '<small id="sync-status" role="status">Connected</small>' : ''}</header>${renderMainContent(conversation)}`,
     '</main>',
@@ -1802,7 +1815,228 @@ function bindSidebarToggle() {
   };
 }
 
+// Keep forms open on failed saves and preserve their input for a retry.
+function planningForm(title, fields, makeCommand) {
+  const workspaceId = organization.id;
+  const conversation = selected;
+  dialog(
+    title,
+    `<form id="planning-form">${fields}<p id="planning-error" role="alert"></p><button class="primary" type="submit">Save</button></form>`,
+  );
+  query('#planning-form').onsubmit = async event => {
+    event.preventDefault();
+    const form = event.target;
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    const modal = query('#dialog');
+    const preventClose = event => event.preventDefault();
+    modal.addEventListener('cancel', preventClose);
+    query('#close-dialog').disabled = true;
+    try {
+      const command = {...makeCommand(new FormData(form)), conversation};
+      if (window.commonroomServer) {
+        const data = await window.commonroomServer.plan(workspaceId, command);
+        query('#dialog').close();
+        window.commonroomServer.onRefresh(data, true);
+      } else {
+        const workspace = organizations.organizations.find(
+          item => item.id === workspaceId,
+        );
+        const previous = workspace.state;
+        workspace.state = applyPlanningCommand(
+          previous,
+          command,
+          workspace.people[0],
+        );
+        try {
+          saveOrganizations(localStorage, organizations);
+        } catch (error) {
+          workspace.state = previous;
+          throw error;
+        }
+        state = organization.state;
+        query('#dialog').close();
+      }
+      render();
+      toast('Saved');
+    } catch (error) {
+      query('#planning-error').textContent =
+        error.message || 'Could not save. Try again.';
+    } finally {
+      button.disabled = false;
+      modal.removeEventListener('cancel', preventClose);
+      query('#close-dialog').disabled = false;
+    }
+  };
+}
+
+function taskForm(id) {
+  const task = (state.tasks || []).find(item => item.id === id);
+  const taskId = task?.id || crypto.randomUUID();
+  const chat = currentConversation();
+  const eventChoices = state.events.filter(item => item.scope === chat.id);
+  const option = (value, label, current) =>
+    `<option value="${escapeHtml(value)}" ${value === current ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+  planningForm(
+    task ? 'Edit task' : 'Add a shared task',
+    `
+    <label>Task title<input name="title" required maxlength="100" value="${escapeHtml(task?.title)}"></label>
+    <label>Assigned to<select name="assignee">${option('', 'Unassigned', task?.assignee)}${chat.members.map(id => option(id, displayName(id), task?.assignee)).join('')}</select></label>
+    <label>Due date (optional)<input name="dueDate" type="date" min="1900-01-01" max="9999-12-31" value="${escapeHtml(task?.dueDate)}"></label>
+    <label>Related group event (optional)<select name="eventId">${option('', 'No linked event', task?.eventId)}${eventChoices.map(item => option(item.id, item.title, task?.eventId)).join('')}</select></label>
+    <label>Notes<textarea name="notes" maxlength="2000" rows="3">${escapeHtml(task?.notes)}</textarea></label>`,
+    data => ({
+      ...Object.fromEntries(data),
+      action: task ? 'edit-task' : 'create-task',
+      id: taskId,
+      revision: task?.revision,
+    }),
+  );
+}
+
+function pollForm() {
+  const pollId = crypto.randomUUID();
+  const slot = index =>
+    `<fieldset class="poll-slot"><legend>Option ${index}</legend><div class="form-row"><label>Date<input name="date" type="date" min="1900-01-01" max="9999-12-31" required></label><label>Time<input name="time" type="time" required></label></div></fieldset>`;
+  planningForm(
+    'Find a time together',
+    `
+    <label>Poll title<input name="title" required maxlength="100" placeholder="e.g. Project planning"></label>
+    <label>Notes<textarea name="notes" maxlength="2000" rows="2" placeholder="Include your agreed timezone, if needed."></textarea></label>
+    <p class="muted">Propose 2–8 times using your group calendar’s local time convention.</p>
+    <div id="poll-slots">${slot(1)}${slot(2)}</div><div class="planning-actions"><button type="button" class="secondary" id="add-poll-slot">+ Add time</button><button type="button" class="text-button" id="remove-poll-slot" disabled>Remove last time</button></div>`,
+    data => ({
+      action: 'create-poll',
+      id: pollId,
+      title: data.get('title'),
+      notes: data.get('notes'),
+      options: data
+        .getAll('date')
+        .map((date, index) => ({date, time: data.getAll('time')[index]})),
+    }),
+  );
+  let count = 2;
+  const update = () => {
+    query('#add-poll-slot').disabled = count === 8;
+    query('#remove-poll-slot').disabled = count === 2;
+  };
+  query('#add-poll-slot').onclick = () => {
+    if (count < 8) {
+      query('#poll-slots').insertAdjacentHTML('beforeend', slot(++count));
+      update();
+    }
+  };
+  query('#remove-poll-slot').onclick = () => {
+    if (count > 2) {
+      query('#poll-slots').lastElementChild.remove();
+      count--;
+      update();
+    }
+  };
+}
+
+function bindPlanning() {
+  query('#new-task')?.addEventListener('click', () => taskForm());
+  query('#new-poll')?.addEventListener('click', pollForm);
+  document.querySelectorAll('[data-edit-task]').forEach(button => {
+    button.onclick = () => taskForm(button.dataset.editTask);
+  });
+  document
+    .querySelectorAll('[data-task-status],[data-delete-task]')
+    .forEach(button => {
+      button.onclick = () => {
+        const deleting = Boolean(button.dataset.deleteTask);
+        const task = state.tasks.find(
+          item =>
+            item.id ===
+            (button.dataset.deleteTask || button.dataset.taskStatus),
+        );
+        planningForm(
+          deleting
+            ? 'Delete task?'
+            : task.status === 'done'
+              ? 'Reopen task?'
+              : 'Complete task?',
+          `<p>${escapeHtml(task.title)}</p>${deleting ? '<p>This removes the task for everyone in the group.</p>' : ''}`,
+          () => ({
+            action: deleting ? 'delete-task' : 'set-task-status',
+            id: task.id,
+            revision: task.revision,
+            status: task.status === 'done' ? 'open' : 'done',
+          }),
+        );
+      };
+    });
+  document.querySelectorAll('[data-vote]').forEach(button => {
+    button.onclick = () => {
+      const poll = state.polls.find(item => item.id === button.dataset.vote);
+      planningForm(
+        'Your availability',
+        `<h3>${escapeHtml(poll.title)}</h3><p class="muted">Responses are visible to your group. Times follow the group calendar.</p>${poll.options.map((option, index) => `<label>${escapeHtml(option.date)} · ${escapeHtml(option.time)}<select name="response" required><option value="">Choose availability</option>${['yes', 'maybe', 'no'].map(value => `<option value="${value}" ${poll.votes[people[0]]?.[index] === value ? 'selected' : ''}>${{yes: 'Yes — available', maybe: 'Maybe', no: 'No — unavailable'}[value]}</option>`).join('')}</select></label>`).join('')}`,
+        data => ({
+          action: 'vote',
+          id: poll.id,
+          responses: data.getAll('response'),
+        }),
+      );
+    };
+  });
+  document
+    .querySelectorAll('[data-finalize-poll],[data-close-poll]')
+    .forEach(button => {
+      button.onclick = () => {
+        const closing = Boolean(button.dataset.closePoll);
+        const poll = state.polls.find(
+          item =>
+            item.id ===
+            (button.dataset.closePoll || button.dataset.finalizePoll),
+        );
+        planningForm(
+          closing ? 'Close without scheduling?' : 'Choose the meeting time',
+          `<h3>${escapeHtml(poll.title)}</h3>${closing ? '<p>This stops voting without creating an event.</p>' : `<p>Creates one group calendar event and closes voting.</p><label>Selected time<select name="option" required><option value="">Choose a time</option>${poll.options.map((option, index) => `<option value="${index}">${escapeHtml(option.date)} ${escapeHtml(option.time)} · ${Object.values(poll.votes).filter(responses => responses[index] === 'yes').length} yes</option>`).join('')}</select></label>`}`,
+          data => ({
+            action: closing ? 'close-poll' : 'finalize-poll',
+            id: poll.id,
+            option: Number(data.get('option')),
+            eventId: crypto.randomUUID(),
+          }),
+        );
+      };
+    });
+  document.querySelectorAll('[data-plan-workspace]').forEach(button => {
+    button.onclick = () => {
+      organization = selectOrganization(
+        organizations,
+        button.dataset.planWorkspace,
+      );
+      state = organization.state;
+      people = organization.people;
+      selected = button.dataset.planConversation;
+      search = '';
+      const event = state.events.find(
+        item => item.id === button.dataset.planEvent,
+      );
+      page = selected ? 'messages' : 'calendar';
+      tab =
+        button.dataset.planTab === 'event'
+          ? 'calendar'
+          : button.dataset.planTab;
+      if (event) {
+        month = new Date(`${event.date}T12:00:00`);
+        month.setDate(1);
+      }
+      render();
+      if (event) {
+        document
+          .querySelector(`[data-detail="${CSS.escape(event.id)}"]`)
+          ?.click();
+      }
+    };
+  });
+}
+
 function bind() {
+  bindPlanning();
   bindSidebarToggle();
   bindMeetingStatus();
   bindDeleteFile();
@@ -2547,8 +2781,11 @@ function editProfile(target) {
 }
 
 if (window.commonroomServer) {
-  window.commonroomServer.onRefresh = data => {
-    if (settingsSection() || document.querySelector('dialog[open]')) {
+  window.commonroomServer.onRefresh = (data, force = false) => {
+    if (
+      !force &&
+      (settingsSection() || document.querySelector('dialog[open]'))
+    ) {
       return;
     }
     const activeId = organization.id;

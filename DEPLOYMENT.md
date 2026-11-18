@@ -91,3 +91,23 @@ Use a new Compose project/domain and separate volumes for restore drills. Do not
 ## Missing inputs for publishing
 
 The code does not create a hosting account, purchase a domain, configure DNS, or provision TURN. Supply the server/domain and TURN service configuration, then follow the steps above. No deployment or external invitations were sent by this implementation.
+
+
+## Planning feature rollout
+
+Availability polls, shared tasks, and the Today dashboard use the existing
+PostgreSQL `organizations.state` JSON. Missing `tasks` and `polls` collections
+are treated as empty; no additional schema migration or configuration is needed.
+Deploy the updated `src` assets and `server/production` API together. Run
+`npm test`, `npm run style:check`, and `npm run build` before deployment. Use the
+normal Vercel deployment or rebuild/restart the Docker service, then reload
+existing browser tabs.
+
+For hosted acceptance, sign in as two group members: create a poll, vote from
+both accounts, finalize it, and verify exactly one group event is present after
+reload. Create and assign a task, complete it as the assignee, and verify the
+Today dashboard and group Tasks tab update in the other account. A workspace
+member outside that group must not see its polls or tasks. Poll dates/times use
+the existing local wall-clock calendar convention; they do not perform timezone
+conversion. Automated HTTP integration tests exercise these permissions and
+persistence against the embedded PostgreSQL engine.

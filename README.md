@@ -51,7 +51,7 @@ New personal and group events offer 36 named colors (12 color families, each wit
 
 ## Connections
 
-The Connections tab replaces the former Messages navigation item and is the default landing screen. It lists demo contacts, supports searching by name, shows shared groups, and opens or creates a direct conversation with the Message button. Existing direct messages are reused, and group chats remain in the sidebar (or the conversation menu on smaller screens).
+The Connections tab replaces the former Messages navigation item. Today is the default landing screen. It lists demo contacts, supports searching by name, shows shared groups, and opens or creates a direct conversation with the Message button. Existing direct messages are reused, and group chats remain in the sidebar (or the conversation menu on smaller screens).
 
 ## Adding shared events to calendars
 
@@ -123,3 +123,44 @@ Public onboarding: `/` (also `/welcome`) introduces PlanTogether and its feature
 The local demo serves its workspace at `/app` without accounts. Run the hosted
 server described in DEPLOYMENT.md for registration and sign-in without email verification.
 Existing `/?invite=...` invitation links continue to work.
+
+
+## Availability polls, shared tasks, and Today
+
+**Today** is the default workspace landing page. It combines your personal and
+joined group events for the next seven calendar days, open tasks assigned to you
+(including overdue and undated tasks), and open polls you have not answered,
+across all your workspaces. Each item opens its event or group planning tab.
+Connection links still open their intended conversation.
+
+Every group now has **Tasks** and **Polls** tabs:
+
+- **Tasks:** create a title and notes, optionally assign a group member, set a due
+  date, and link a group calendar event. The creator and group moderators can
+  edit or delete a task; they and the assignee can complete or reopen it. Stale
+  edits are rejected rather than silently replacing someone else's update.
+- **Polls:** propose 2–8 distinct dates/times. Each member can save and update a
+  Yes/Maybe/No response for every option. Counts and your own responses appear
+  in the poll. The creator or a group moderator can choose a time to create a
+  single group calendar event, or close voting without scheduling. Finalized
+  polls cannot be reopened, and retrying finalization does not duplicate events.
+
+Poll times follow the existing calendar's local wall-clock convention: they are
+not automatically converted between timezones. Include the agreed timezone in
+poll notes when coordinating across regions. Due dates use local calendar days.
+Deleting a linked event leaves its task or poll intact with an unavailable-event
+label. Poll-created events are ordinary calendar events, not virtual call rooms.
+
+The demo saves planning data in existing browser workspace storage. Hosted
+planning data lives in the existing PostgreSQL workspace JSON, with group
+membership and action permissions checked on the server. A transaction locks
+the workspace for each action; individual ballots preserve other voters'
+responses. Planning uses `/api/live/planning?organization=...`, separate from
+legacy workspace commits. Existing workspaces need no new schema migration.
+Other users see changes through the existing five-second workspace refresh.
+
+Deploy the browser and API changes together using the existing Vercel or Docker
+workflow. No new environment variables, dependencies, or external services are
+required. Existing open tabs should reload after deployment to load the new UI.
+Tests cover planning rules, access isolation, database persistence across API
+instances, task conflicts, finalization retries, dashboard filtering, and views.

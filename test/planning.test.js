@@ -1,0 +1,253 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {
+  applyPlanningCommand,
+  todaySummary,
+  validPlanningDate,
+} from '../src/planning.js';
+import {renderPolls, renderTasks, renderToday} from '../src/planning-view.js';
+import {visibleState, applyChanges} from '../server/production/state.js';
+
+const group = 'team';
+const initial = () => ({
+  conversations: [
+    {
+      id: group,
+      type: 'group',
+      name: 'Team',
+      members: ['owner', 'member', 'other'],
+      moderators: ['owner'],
+    },
+  ],
+  events: [],
+  messages: [],
+});
+const pollCommand = () => ({
+  action: 'create-poll',
+  id: randomUUID(),
+  conversation: group,
+  title: 'Planning <session>',
+  notes: 'Bring ideas',
+  options: [
+    {date: '2026-11-20', time: '10:00'},
+    {date: '2026-11-21', time: '11:00'},
+  ],
+});
+const taskCommand = () => ({
+  action: 'create-task',
+  id: randomUUID(),
+  conversation: group,
+  title: 'Draft proposal',
+  notes: '',
+  assignee: 'member',
+  dueDate: '2026-11-20',
+});
+const status = code => error => error.status === code;
+
+test('poll ballots preserve other voters, reject outsiders and schedule exactly once', () => {
+  const original = initial();
+  const create = pollCommand();
+  let state = applyPlanningCommand(original, create, 'member');
+  assert.equal(original.polls, undefined);
+  const vote = {...create, action: 'vote', responses: ['yes', 'no']};
+  state = applyPlanningCommand(state, vote, 'owner');
+  state = applyPlanningCommand(
+    state,
+    {...vote, responses: ['maybe', 'yes']},
+    'member',
+  );
+  assert.deepEqual(state.polls[0].votes, {
+    owner: ['yes', 'no'],
+    member: ['maybe', 'yes'],
+  });
+  assert.throws(
+    () => applyPlanningCommand(state, vote, 'outsider'),
+    status(403),
+  );
+  const finalize = {
+    ...create,
+    action: 'finalize-poll',
+    option: 1,
+    eventId: randomUUID(),
+  };
+  assert.throws(
+    () => applyPlanningCommand(state, finalize, 'other'),
+    status(403),
+  );
+  state = applyPlanningCommand(state, finalize, 'member');
+  assert.equal(state.events[0].scope, group);
+  assert.equal(state.events[0].date, '2026-11-21');
+  assert.equal(state.polls[0].status, 'scheduled');
+  state = applyPlanningCommand(
+    state,
+    {...finalize, eventId: randomUUID()},
+    'owner',
+  );
+  assert.equal(state.events.length, 1);
+  assert.throws(() => applyPlanningCommand(state, vote, 'member'), status(409));
+  assert.throws(
+    () => applyPlanningCommand(state, {...finalize, option: 0}, 'owner'),
+    status(409),
+  );
+});
+
+test('planning validates dates, duplicate slots, ballot length, and task links', () => {
+  for (const value of [
+    '2026-02-30',
+    '2026-13-01',
+    '2026-00-01',
+    '2025-02-29',
+    '',
+    null,
+  ]) {
+    assert.equal(validPlanningDate(value), false);
+  }
+  assert.equal(validPlanningDate('2028-02-29'), true);
+  const create = pollCommand();
+  for (const options of [
+    [],
+    [create.options[0]],
+    Array(9).fill(create.options[0]),
+    [create.options[0], create.options[0]],
+    [create.options[0], {date: '2026-11-20', time: '25:00'}],
+  ]) {
+    assert.throws(
+      () => applyPlanningCommand(initial(), {...create, options}, 'owner'),
+      status(400),
+    );
+  }
+  const state = applyPlanningCommand(initial(), create, 'owner');
+  assert.throws(
+    () =>
+      applyPlanningCommand(
+        state,
+        {...create, action: 'vote', responses: ['yes']},
+        'owner',
+      ),
+    status(400),
+  );
+  for (const fields of [
+    {assignee: 'outsider'},
+    {eventId: 'private'},
+    {dueDate: '2026-02-30'},
+    {title: '  '},
+  ]) {
+    assert.throws(
+      () => applyPlanningCommand(state, {...taskCommand(), ...fields}, 'owner'),
+      status(400),
+    );
+  }
+  const closed = applyPlanningCommand(
+    state,
+    {...create, action: 'close-poll'},
+    'owner',
+  );
+  assert.equal(closed.events.length, 0);
+  assert.equal(closed.polls[0].status, 'closed');
+});
+
+test('task edits use revisions and enforce creator, moderator, and assignee rights', () => {
+  const create = taskCommand();
+  let state = applyPlanningCommand(initial(), create, 'other');
+  const edit = {...create, action: 'edit-task', title: 'Updated', revision: 1};
+  assert.throws(() => applyPlanningCommand(state, edit, 'member'), status(403));
+  const done = {
+    ...create,
+    action: 'set-task-status',
+    revision: 1,
+    status: 'done',
+  };
+  state = applyPlanningCommand(state, done, 'member');
+  assert.equal(state.tasks[0].status, 'done');
+  assert.throws(() => applyPlanningCommand(state, edit, 'other'), status(409));
+  state = applyPlanningCommand(state, {...edit, revision: 2}, 'owner');
+  assert.equal(state.tasks[0].title, 'Updated');
+  assert.equal(state.tasks[0].status, 'done');
+  assert.throws(
+    () =>
+      applyPlanningCommand(
+        state,
+        {...edit, action: 'delete-task', revision: 3},
+        'member',
+      ),
+    status(403),
+  );
+  state = applyPlanningCommand(
+    state,
+    {...edit, action: 'delete-task', revision: 3},
+    'other',
+  );
+  assert.equal(state.tasks.length, 0);
+});
+
+test('visibility and ordinary commits cannot leak or overwrite planning data', async () => {
+  let state = applyPlanningCommand(initial(), taskCommand(), 'owner');
+  state = applyPlanningCommand(state, pollCommand(), 'owner');
+  const hidden = visibleState(state, 'outsider');
+  assert.deepEqual(hidden.tasks, []);
+  assert.deepEqual(hidden.polls, []);
+  const before = visibleState(state, 'member');
+  const after = structuredClone(before);
+  after.tasks[0].title = 'Forged';
+  after.polls = [];
+  const updated = await applyChanges(state, before, after, 'member', [
+    'owner',
+    'member',
+  ]);
+  assert.equal(updated.tasks[0].title, 'Draft proposal');
+  assert.equal(updated.polls.length, 1);
+});
+
+test('Today aggregates only relevant events, my open tasks, and unanswered polls', () => {
+  let state = initial();
+  state = applyPlanningCommand(state, taskCommand(), 'owner');
+  state = applyPlanningCommand(
+    state,
+    {...taskCommand(), assignee: 'other'},
+    'owner',
+  );
+  state = applyPlanningCommand(state, pollCommand(), 'owner');
+  state.events = [
+    {
+      id: 'today',
+      title: 'Today',
+      scope: group,
+      date: '2026-11-20',
+      time: '09:00',
+    },
+    {id: 'private', scope: 'personal:other', date: '2026-11-20', time: '09:00'},
+    {id: 'old', scope: group, date: '2026-11-19', time: '09:00'},
+    {id: 'later', scope: group, date: '2026-11-27', time: '09:00'},
+  ];
+  const workspaces = [
+    {id: 'work', name: 'Work', state},
+    {id: 'empty', name: 'Empty', state: initial()},
+  ];
+  const summary = todaySummary(
+    workspaces,
+    'member',
+    new Date('2026-11-20T12:00:00'),
+  );
+  assert.deepEqual(
+    summary.events.map(item => item.id),
+    ['today'],
+  );
+  assert.equal(summary.tasks.length, 1);
+  assert.equal(summary.polls.length, 1);
+  state.polls[0].votes.member = ['no', 'no'];
+  assert.equal(todaySummary(workspaces, 'member').polls.length, 0);
+  assert.match(renderToday(workspaces, 'member'), /data-plan-workspace="work"/);
+  assert.match(
+    renderTasks(state, state.conversations[0], 'member', id => id),
+    /Mark complete/,
+  );
+  assert.doesNotMatch(
+    renderTasks(state, state.conversations[0], 'member', id => id),
+    /data-edit-task/,
+  );
+  const markup = renderPolls(state, state.conversations[0], 'member', id => id);
+  assert.match(markup, /Planning &lt;session&gt;/);
+  assert.match(markup, /Update availability/);
+  assert.doesNotMatch(markup, /data-finalize-poll/);
+});

@@ -1,3 +1,4 @@
+import {applyPlanningCommand} from '../../src/planning.js';
 import {shareAcrossWorkspaces} from './event-sharing.js';
 import {ensurePersonalWorkspace, createPersonalGroup} from './personal.js';
 import {connectionList, connectionLink, connectAccount} from './connections.js';
@@ -402,6 +403,19 @@ export function createApi(database, origin, {serverless = false} = {}) {
           [digest(raw), email, orgId],
         );
         reply(response, 201, {link: `${origin}/?invite=${raw}`});
+        return true;
+      }
+      if (route === 'planning' && request.method === 'POST') {
+        const command = await json(request);
+        await transaction(database, async client => {
+          const locked = await workspace(client, orgId, user.id, true);
+          const updated = applyPlanningCommand(locked.state, command, user.id);
+          await client.query('UPDATE organizations SET state=$1 WHERE id=$2', [
+            updated,
+            orgId,
+          ]);
+        });
+        reply(response, 200, {ok: true});
         return true;
       }
       if (route === 'commit' && request.method === 'POST') {

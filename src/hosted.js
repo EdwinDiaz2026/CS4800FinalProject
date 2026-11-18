@@ -51,8 +51,13 @@ async function refresh() {
   if (pending || document.querySelector('dialog[open]')) {
     return;
   }
+  const baseline = snapshot;
   const data = await request('bootstrap');
-  if (pending) {
+  if (
+    pending ||
+    snapshot !== baseline ||
+    document.querySelector('dialog[open]')
+  ) {
     return;
   }
   snapshot = structuredClone(data);
@@ -314,6 +319,25 @@ try {
     connectionDialog,
     openConversation: Boolean(requestedOrg),
     flush: () => queue,
+    async plan(organization, command) {
+      await queue;
+      pending++;
+      try {
+        await request(
+          `planning?organization=${encodeURIComponent(organization)}`,
+          {
+            method: 'POST',
+            body: JSON.stringify(command),
+          },
+        );
+        const data = await request('bootstrap');
+        snapshot = structuredClone(data);
+        window.commonroomServer.data = data;
+        return data;
+      } finally {
+        pending--;
+      }
+    },
     saveProfile: profile =>
       request('profile', {method: 'POST', body: JSON.stringify(profile)}),
   };

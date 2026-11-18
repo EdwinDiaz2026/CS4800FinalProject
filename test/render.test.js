@@ -13,6 +13,22 @@ test('existing screens retain markup apart from added navigation controls', asyn
   );
 
   for (const [name, markup] of Object.entries(screens)) {
+    if (name === 'today') {
+      assert.match(markup, /<h1>Today<\/h1>/);
+      assert.match(markup, /Across your workspaces/);
+      assert.match(markup, /My open tasks/);
+      continue;
+    }
+    if (name === 'groupTasks') {
+      assert.match(markup, /No tasks yet/);
+      assert.match(markup, /id="new-task"/);
+      continue;
+    }
+    if (name === 'groupPolls') {
+      assert.match(markup, /No polls yet/);
+      assert.match(markup, /id="new-poll"/);
+      continue;
+    }
     if (name === 'groupMeetings') {
       assert.match(markup, /Friday.*3:00 PM/);
       assert.match(markup, /Join call/);
@@ -25,6 +41,8 @@ test('existing screens retain markup apart from added navigation controls', asyn
       continue;
     }
     const originalMarkup = markup
+      .replace(/<button class="nav [^"]*" data-page="today">.*?<\/button>/g, '')
+      .replace(/<button data-tab="(?:tasks|polls)"[^>]*>.*?<\/button>/g, '')
       .replace(
         /<button class="nav [^"]*" data-page="workspace-settings"[^>]*>.*?<\/button>/g,
         '',

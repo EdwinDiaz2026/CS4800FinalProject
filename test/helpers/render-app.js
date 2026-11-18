@@ -1,3 +1,5 @@
+import * as planning from '../../src/planning.js';
+import * as planningViews from '../../src/planning-view.js';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import {webcrypto} from 'node:crypto';
@@ -10,6 +12,9 @@ import * as store from '../../src/store.js';
 import * as workspaces from '../../src/organizations.js';
 
 const SCENARIOS = {
+  today: "page = 'today';",
+  groupTasks: "page = 'messages'; selected = 'project'; tab = 'tasks';",
+  groupPolls: "page = 'messages'; selected = 'project'; tab = 'polls';",
   connections: "page = 'connections';",
   groupChat: "page = 'messages'; selected = 'project'; tab = 'chat';",
   directMessage: "page = 'messages'; selected = 'jamie'; tab = 'chat';",
@@ -57,6 +62,8 @@ export async function renderScreens(sourcePath, profileValue, hostedData) {
   });
 
   const context = vm.createContext({
+    ...planning,
+    ...planningViews,
     ...files,
     ...scrolling,
     ...meetings,
