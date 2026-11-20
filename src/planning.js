@@ -242,6 +242,7 @@ export function todaySummary(workspaces, actor, now = new Date()) {
   end.setDate(end.getDate() + 7);
   const until = planningDate(end);
   const result = {today, events: [], tasks: [], polls: []};
+  const events = new Map();
   for (const workspace of workspaces) {
     const state = workspace.state;
     const groups = state.conversations.filter(chat =>
@@ -253,18 +254,43 @@ export function todaySummary(workspaces, actor, now = new Date()) {
       workspace: workspace.id,
       workspaceName: workspace.name,
     });
-    result.events.push(
-      ...state.events
-        .filter(
-          event =>
-            (event.scope === 'personal' ||
-              event.scope === `personal:${actor}` ||
-              ids.has(event.scope)) &&
-            event.date >= today &&
-            event.date < until,
-        )
-        .map(wrap),
-    );
+    for (const event of state.events
+      .filter(
+        event =>
+          (event.scope === 'personal' ||
+            event.scope === `personal:${actor}` ||
+            ids.has(event.scope)) &&
+          event.date >= today &&
+          event.date < until,
+      )
+      .map(wrap)) {
+      // Cross-workspace shares are snapshots with new IDs. Match their
+      // details too, so existing shares can be grouped without a migration.
+      // Keep changed schedules/details and different organizers separate.
+      const key = JSON.stringify([
+        event.title?.trim(),
+        event.date,
+        event.time,
+        event.owner || `${workspace.id}:${event.sourceEventId || event.id}`,
+        event.notes || '',
+        event.timeZone || '',
+        event.meetingLink || '',
+      ]);
+      let entry = events.get(key);
+      if (!entry) {
+        entry = {...event, locations: []};
+        events.set(key, entry);
+      }
+      const location = entry.locations.find(
+        item => item.workspace === workspace.id,
+      );
+      if (!location) {
+        entry.locations.push(event);
+      } else if (ids.has(event.scope) && !ids.has(location.scope)) {
+        // Prefer the group's calendar over its private sharing snapshot.
+        Object.assign(location, event);
+      }
+    }
     result.tasks.push(
       ...(state.tasks || [])
         .filter(
@@ -286,6 +312,7 @@ export function todaySummary(workspaces, actor, now = new Date()) {
         .map(wrap),
     );
   }
+  result.events = [...events.values()];
   result.events.sort((a, b) =>
     (a.date + a.time).localeCompare(b.date + b.time),
   );

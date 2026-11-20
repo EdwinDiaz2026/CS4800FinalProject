@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {
   applyPlanningCommand,
   todaySummary,
+  planningDate,
   validPlanningDate,
 } from '../src/planning.js';
 import {renderPolls, renderTasks, renderToday} from '../src/planning-view.js';
@@ -250,4 +251,70 @@ test('Today aggregates only relevant events, my open tasks, and unanswered polls
   assert.match(markup, /Planning &lt;session&gt;/);
   assert.match(markup, /Update availability/);
   assert.doesNotMatch(markup, /data-finalize-poll/);
+});
+
+test('Today groups shared snapshots and lists each workspace once', () => {
+  const event = {
+    id: 'original',
+    title: 'Study Session',
+    scope: 'personal',
+    date: planningDate(new Date()),
+    time: '10:00',
+    owner: 'member',
+    notes: 'Bring notes',
+  };
+  const personal = {id: 'personal', name: 'Personal', state: initial()};
+  personal.state.events = [event];
+  const study = {id: 'study', name: 'Study <Group>', state: initial()};
+  study.state.events = [
+    {...event, id: 'snapshot'},
+    {...event, id: 'group-copy', sourceEventId: 'snapshot', scope: group},
+    {...event, id: 'hidden', scope: 'personal:other'},
+  ];
+  const workspaces = [personal, study];
+  const before = structuredClone(workspaces);
+  const summary = todaySummary(workspaces, 'member');
+  assert.equal(summary.events.length, 1);
+  assert.deepEqual(
+    summary.events[0].locations.map(item => item.workspace),
+    ['personal', 'study'],
+  );
+  assert.equal(summary.events[0].locations[1].id, 'group-copy');
+  assert.deepEqual(workspaces, before);
+  const html = renderToday(workspaces, 'member');
+  assert.equal(
+    (html.match(/<strong>Study Session<\/strong>/g) || []).length,
+    1,
+  );
+  assert.match(html, /<strong>1<\/strong><span>events today/);
+  assert.match(html, /Personal, Study &lt;Group&gt;/);
+  assert.match(html, /data-plan-event="original"/);
+  assert.match(html, /data-plan-event="group-copy"/);
+  assert.doesNotMatch(html, /data-plan-event="hidden"/);
+});
+
+test('Today keeps different schedules, organizers, and details separate', () => {
+  const event = {
+    id: 'original',
+    title: 'Study Session',
+    scope: 'personal',
+    date: '2026-11-20',
+    time: '10:00',
+    owner: 'member',
+    notes: '',
+  };
+  const state = initial();
+  state.events = [
+    event,
+    {...event, id: 'later', time: '11:00'},
+    {...event, id: 'tomorrow', date: '2026-11-21'},
+    {...event, id: 'organizer', owner: 'other'},
+    {...event, id: 'details', notes: 'Different session'},
+  ];
+  const summary = todaySummary(
+    [{id: 'work', name: 'Work', state}],
+    'member',
+    new Date('2026-11-20T12:00:00'),
+  );
+  assert.equal(summary.events.length, 5);
 });
