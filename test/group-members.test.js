@@ -45,13 +45,14 @@ async function update(f, actor, change) {
   );
 }
 
-test('moderators can add organization colleagues and expose group history only to added members', async () => {
+test('generic commits cannot bypass invitation acceptance', async () => {
   const f = fixture();
   assert.equal(visibleState(f.state, f.colleague).messages.length, 0);
-  const result = await update(f, f.mod, chat => chat.members.push(f.colleague));
-  assert.equal(visibleState(result, f.colleague).messages.length, 1);
-  assert.equal(visibleState(result, f.outsider).messages.length, 0);
-  assert.deepEqual(result.conversations[0].moderators, [f.mod]);
+  await assert.rejects(
+    update(f, f.mod, chat => chat.members.push(f.colleague)),
+    {status: 403},
+  );
+  assert.equal(visibleState(f.state, f.colleague).messages.length, 0);
 });
 test('members cannot add people, and moderators cannot add outsiders or change other fields', async () => {
   const f = fixture();

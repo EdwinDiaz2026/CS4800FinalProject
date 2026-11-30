@@ -266,9 +266,20 @@ test('personal groups include only selected connections without connecting membe
       }),
       {status: 403},
     );
-    await assert.rejects(
-      createPersonalGroup(f.database, owner, {name: 'Empty', members: []}),
-      {status: 400},
+    const solo = await createPersonalGroup(f.database, owner, {
+      name: 'Empty',
+      members: [],
+    });
+    assert.equal(
+      Number(
+        (
+          await f.pg.query(
+            'SELECT count(*) FROM memberships WHERE organization=$1',
+            [solo.organization],
+          )
+        ).rows[0].count,
+      ),
+      1,
     );
     const group = await createPersonalGroup(f.database, owner, {
       name: 'Weekend plans',

@@ -92,22 +92,10 @@ export async function applyChanges(
       }
       if (kind === 'conversations') {
         if (old && next) {
-          const {members: oldMembers, ...oldRest} = existing;
-          const {members: nextMembers, ...nextRest} = next;
-          if (
-            !moderator(existing, actor) ||
-            !same(oldRest, nextRest) ||
-            !Array.isArray(nextMembers) ||
-            nextMembers.length > 100 ||
-            nextMembers.length <= oldMembers.length ||
-            new Set(nextMembers).size !== nextMembers.length ||
-            oldMembers.some(person => !nextMembers.includes(person)) ||
-            nextMembers.some(person => !members.includes(person))
-          ) {
-            fail(403, 'Only group moderators may add organization colleagues.');
-          }
-          existing.members = [...nextMembers];
-          continue;
+          fail(
+            403,
+            'Use group invitations or the leave-group action to change membership.',
+          );
         }
         if (
           old ||
@@ -118,7 +106,8 @@ export async function applyChanges(
           next.members.some(person => !members.includes(person)) ||
           new Set(next.members).size !== next.members.length ||
           next.members.length > 100 ||
-          (next.type === 'dm' && next.members.length !== 2)
+          (next.type === 'dm' && next.members.length !== 2) ||
+          (next.type === 'group' && next.members.length !== 1)
         ) {
           fail(403, 'Invalid conversation membership.');
         }

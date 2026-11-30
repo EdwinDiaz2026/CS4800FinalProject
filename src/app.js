@@ -1,3 +1,4 @@
+import {invitePermission, leaveGroup, acceptGroupInvite} from './group-membership.js';
 import {
   normalizeMeetingLink,
   canManageMeeting,
@@ -126,7 +127,7 @@ function personalChats() {
 
 function conversationName(conversation) {
   return displayName(
-    conversation.type === 'dm' && isPersonal()
+    conversation.type === 'dm'
       ? conversation.members.find(id => id !== people[0]) || conversation.name
       : conversation.name,
   );
@@ -202,7 +203,8 @@ function renderSharedEventActions(status, message) {
 
 function renderGroupLinks() {
   return (isPersonal() ? personalChats() : state.conversations)
-    .filter(candidateConversation => candidateConversation.type === 'group')
+    .filter(candidateConversation => candidateConversation.type === 'group' &&
+      candidateConversation.members.includes(people[0]))
     .map(candidateConversation =>
       [
         '<button class="conversation ',
@@ -565,6 +567,7 @@ function renderMessageList(messages) {
             `${message.author === people[0] ? '<span class="you">you</span>' : ''}`,
             `<time>${message.time}</time>${canDeleteMessage(message) ? `<button class="delete-message text-button" data-delete-message="${escapeHtml(message.id)}" aria-label="Delete message">Delete</button>` : ''}</div><p>${escapeHtml(message.text)}`,
             `</p>${message.eventId ? sharedEventCard(message) : ''}`,
+            `${message.groupInvite ? groupInviteCard(message) : ''}`,
             `${(message.attachments || []).map(fileCard).join('')}`,
             `${message.deletedFileCount ? '<p class="deleted-file-note">Shared file deleted</p>' : ''}`,
             '</div></article>',
@@ -1922,19 +1925,13 @@ function addEvent(scheduleMeeting = false, eventId) {
 }
 
 function newPersonalGroup() {
-  const contacts = window.commonroomServer.data.connections || [];
   dialog(
     'Create a personal group',
     `<form id="personal-group-form">
     ${renderGroupFields('group')}
-    <fieldset><legend>Add connections</legend>
-    ${contacts.map(contact => `<label class="check"><input type="checkbox" name="member" value="${escapeHtml(contact.id)}">${escapeHtml(displayName(contact.id))}</label>`).join('')}
-    </fieldset>
-    <p class="muted">Only you and the people you select can see this group. Members do not automatically become personal connections.</p>
-    ${contacts.length ? '' : '<p>Share your connection link to add people first.</p>'}
+    <p class="muted">Start with just you. Invite connections or colleagues from the group’s Members menu whenever you’re ready.</p>
     <p id="personal-group-error" role="alert"></p>
-    <button class="primary" ${contacts.length ? '' : 'disabled'}>Create group</button>
-    </form>`,
+    <button class="primary">Create group</button></form>`,
   );
   query('#personal-group-form').onsubmit = async event => {
     event.preventDefault();
@@ -1948,7 +1945,7 @@ function newPersonalGroup() {
         body: JSON.stringify({
           name: form.get('name'),
           description: form.get('description'),
-          members: form.getAll('member'),
+          members: [],
         }),
       });
       window.location.href =
@@ -1975,10 +1972,9 @@ function newConversation(type) {
     type === 'group' ? 'Create a group' : 'Start a direct message',
     [
       `<form id="new-form">${renderGroupFields(type)}<label>`,
-      `${type === 'group' ? 'Add demo members' : 'Choose a demo contact'}`,
-      `</label>${renderMemberOptions(type)}`,
-      '<p class="muted">Local demo contacts. Real invitations and ',
-      'accounts will be added with the backend.</p><button ',
+      `${type === 'group' ? 'Invite people after creating your group.' : 'Choose a contact'}`,
+      `</label>${type === 'group' ? '<p class="muted">Start with just you, then send invitations from Members.</p>' : renderMemberOptions(type)}`,
+      '<button ',
       'class="primary">',
       `${type === 'group' ? 'Create group' : 'Open conversation'}`,
       '</button></form>',
@@ -1987,7 +1983,7 @@ function newConversation(type) {
   query('#new-form').onsubmit = event => {
     event.preventDefault();
     const formData = new FormData(event.target);
-    const members = formData.getAll('member');
+    const members = type === 'group' ? [] : formData.getAll('member');
     const existing =
       type === 'dm' &&
       state.conversations.find(
@@ -2287,6 +2283,7 @@ function bindPlanning() {
 }
 
 function bind() {
+  bindGroupInvites();
   bindPlanning();
   bindSidebarToggle();
   bindMeetingStatus();
@@ -2676,7 +2673,6 @@ function bindEventDetails() {
 
 function canAddGroupMembers(chat) {
   return (
-    !isPersonal() &&
     chat?.type === 'group' &&
     chat.members.includes(people[0]) &&
     chat.moderators?.includes(people[0])
@@ -2694,54 +2690,284 @@ function showConversationMembers() {
       ${chat.type === 'group' ? `<span class="member-role">${chat.moderators?.includes(name) ? 'Moderator' : 'Member'}</span>` : ''}</div>`,
       )
       .join('') +
-      (canAddGroupMembers(chat)
-        ? '<div class="event-popup-actions"><button class="primary" id="add-group-members">Add members</button></div>'
+      (chat.type === 'group'
+        ? `<div class="event-popup-actions">${canAddGroupMembers(chat) ? '<button class="primary" id="add-group-members">Invite people</button>' : ''}<button class="secondary" id="leave-group">Leave group</button></div>`
         : ''),
   );
-  if (query('#add-group-members')) {
-    query('#add-group-members').onclick = () => addGroupMembers(chat);
-  }
+  query('#add-group-members')?.addEventListener('click', () =>
+    addGroupMembers(chat),
+  );
+  query('#leave-group')?.addEventListener('click', () =>
+    leaveGroupDialog(chat),
+  );
 }
 
-function addGroupMembers(chat) {
+async function groupAction(command) {
+  if (window.commonroomServer) {
+    const response = await window.commonroomServer.groupAction(command);
+    query('#dialog').close();
+    window.commonroomServer.onRefresh(response.data, true);
+    return response.result;
+  }
+  const previous = structuredClone(organizations.organizations);
+  const workspace = organizations.organizations.find(
+    item => item.id === command.organization,
+  );
+  const actor = people[0];
+  let result = {};
+  try {
+    if (command.action === 'leave') {
+      workspace.state = leaveGroup(
+        workspace.state,
+        command.conversation,
+        actor,
+        command.replacement,
+      );
+    } else if (command.action === 'invite') {
+      const chat = invitePermission(
+        workspace.state,
+        command.conversation,
+        actor,
+      );
+      workspace.state.groupInvites ||= [];
+      let sent = 0;
+      for (const recipient of command.recipients) {
+        if (
+          !workspace.people.includes(recipient) ||
+          chat.members.includes(recipient) ||
+          workspace.state.groupInvites.some(
+            item =>
+              item.conversation === chat.id &&
+              item.recipient === recipient &&
+              item.status === 'pending',
+          )
+        ) {
+          continue;
+        }
+        let dm = workspace.state.conversations.find(
+          item =>
+            item.type === 'dm' &&
+            item.members.includes(actor) &&
+            item.members.includes(recipient),
+        );
+        if (!dm) {
+          dm = {
+            id: crypto.randomUUID(),
+            type: 'dm',
+            name: recipient,
+            members: [actor, recipient],
+            description: '',
+          };
+          workspace.state.conversations.push(dm);
+        }
+        const invite = {
+          id: crypto.randomUUID(),
+          conversation: chat.id,
+          recipient,
+          sender: actor,
+          status: 'pending',
+        };
+        workspace.state.groupInvites.push(invite);
+        workspace.state.messages.push({
+          id: crypto.randomUUID(),
+          conversation: dm.id,
+          author: actor,
+          text: `Invitation to join ${chat.name}`,
+          time: new Date().toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+          groupInvite: {...invite, organization: workspace.id, name: chat.name},
+        });
+        sent++;
+      }
+      result.sent = sent;
+    } else {
+      const message = workspace.state.messages.find(
+        item => item.id === command.message,
+      );
+      const target = organizations.organizations.find(
+        item => item.id === message.groupInvite.organization,
+      );
+      target.state = acceptGroupInvite(
+        target.state,
+        message.groupInvite.id,
+        actor,
+        command.response === 'accept',
+      );
+      const status = target.state.groupInvites.find(
+        item => item.id === message.groupInvite.id,
+      ).status;
+      workspace.state.messages.find(
+        item => item.id === command.message,
+      ).groupInvite.status = status;
+      result = {status};
+    }
+    saveOrganizations(localStorage, organizations);
+  } catch (error) {
+    organizations.organizations = previous;
+    organization = selectOrganization(organizations, organization.id);
+    state = organization.state;
+    throw error;
+  }
+  state = organization.state;
+  query('#dialog').close();
+  render();
+  return result;
+}
+
+async function addGroupMembers(chat) {
   if (!canAddGroupMembers(chat)) {
     return;
   }
-  const available = people.filter(id => !chat.members.includes(id));
+  const workspaceId = organization.id;
+  dialog('Invite people', '<p>Loading people…</p>');
+  let candidates;
+  try {
+    candidates = window.commonroomServer
+      ? await window.commonroomServer.request(
+          `group-candidates?organization=${encodeURIComponent(workspaceId)}`,
+      )
+      : people
+        .filter(id => id !== people[0])
+        .map(id => ({id, kind: 'colleague'}));
+  } catch (error) {
+    dialog('Invite people', `<p role="alert">${escapeHtml(error.message)}</p>`);
+    return;
+  }
+  if (!query('#dialog').open || organization.id !== workspaceId) {
+    return;
+  }
+  const available = candidates.filter(
+    person => !chat.members.includes(person.id),
+  );
   dialog(
-    'Add colleagues to group',
+    'Invite people',
     `<form id="add-group-members-form">
-    <p class="muted">New members can see this group’s existing messages, shared files, calendar, and meetings.</p>
-    ${available.length ? `<fieldset class="group-member-choices"><legend>Select colleagues</legend>${available.map(id => `<label class="check"><input type="checkbox" name="member" value="${escapeHtml(id)}">${avatar(id, true)}${escapeHtml(displayName(id))}</label>`).join('')}</fieldset>` : '<p>Everyone in this organization is already in the group.</p>'}
+    <p>Send an invitation in a direct message. People join only after accepting and can then see this group’s history, calendar, and files.</p>
+    ${available.length ? `<fieldset class="group-member-choices"><legend>Choose people</legend>${available.map(person => `<label class="check"><input type="checkbox" name="member" value="${escapeHtml(person.id)}">${escapeHtml(person.profile?.displayName || displayName(person.id))} <span class="muted">${person.kind === 'connection' ? 'Connection' : 'Colleague'}</span></label>`).join('')}</fieldset>` : '<p>No eligible people to invite yet.</p>'}
     <p id="add-group-members-error" role="alert"></p>
-    <div class="event-popup-actions"><button class="secondary" type="button" id="back-to-members">Back</button><button class="primary" ${available.length ? '' : 'disabled'}>Add members</button></div></form>`,
+    <div class="event-popup-actions"><button class="secondary" type="button" id="back-to-members">Back</button><button class="primary" ${available.length ? '' : 'disabled'}>Send invitations</button></div></form>`,
   );
   query('#back-to-members').onclick = showConversationMembers;
   query('#add-group-members-form').onsubmit = async event => {
     event.preventDefault();
-    const selectedMembers = new FormData(event.target).getAll('member');
-    if (!selectedMembers.length) {
+    const recipients = new FormData(event.target).getAll('member');
+    if (!recipients.length) {
       query('#add-group-members-error').textContent =
-        'Select at least one colleague.';
+        'Select at least one person.';
       return;
     }
     const button = event.target.querySelector('button.primary');
     button.disabled = true;
-    const previous = chat.members;
-    chat.members = [...new Set([...previous, ...selectedMembers])];
     try {
-      await saveOrganizations(localStorage, organizations);
-      query('#dialog').close();
-      render();
-      showConversationMembers();
-      toast('Members added to the group');
+      const result = await groupAction({
+        action: 'invite',
+        organization: workspaceId,
+        conversation: chat.id,
+        recipients,
+      });
+      toast(
+        result.sent
+          ? 'Invitations sent by direct message'
+          : 'These people already have pending invitations',
+      );
     } catch (error) {
-      chat.members = previous;
-      query('#add-group-members-error').textContent =
-        error.message || 'Could not add members.';
+      query('#add-group-members-error').textContent = error.message;
       button.disabled = false;
     }
   };
+}
+
+function leaveGroupDialog(chat) {
+  const workspaceId = organization.id;
+  const remaining = chat.members.filter(id => id !== people[0]);
+  const needsModerator =
+    remaining.length && !chat.moderators.some(id => remaining.includes(id));
+  dialog(
+    'Leave group?',
+    `<form id="leave-group-form">
+    <p>${remaining.length ? 'You will lose access to this group’s conversations, calendar, and files. A new invitation is required to rejoin.' : 'You are the last member. Leaving closes this empty group.'}</p>
+    ${needsModerator ? `<label>New moderator<select name="replacement" required><option value="">Choose a group member</option>${remaining.map(id => `<option value="${escapeHtml(id)}">${escapeHtml(displayName(id))}</option>`).join('')}</select></label><p class="muted">You are the last moderator. Your replacement will become a moderator before you leave.</p>` : ''}
+    <p id="leave-group-error" role="alert"></p>
+    <button class="primary">${needsModerator ? 'Appoint moderator and leave' : 'Leave group'}</button></form>`,
+  );
+  query('#leave-group-form').onsubmit = async event => {
+    event.preventDefault();
+    const button = event.target.querySelector('button');
+    button.disabled = true;
+    try {
+      await groupAction({
+        action: 'leave',
+        organization: workspaceId,
+        conversation: chat.id,
+        replacement: new FormData(event.target).get('replacement') || '',
+      });
+      selected = state.conversations.find(item =>
+        item.members.includes(people[0]),
+      )?.id;
+      page = 'connections';
+      render();
+      toast('You left the group');
+    } catch (error) {
+      query('#leave-group-error').textContent = error.message;
+      button.disabled = false;
+    }
+  };
+}
+
+function groupInviteCard(message) {
+  const invite = message.groupInvite;
+  return `<section class="planning-card group-invite"><h3>${escapeHtml(invite.name)}</h3><p>Group invitation · ${escapeHtml(invite.status)}</p>
+    ${invite.status === 'pending' && invite.recipient === people[0] ? `<p>Accept to join and see the group’s history, calendar, and files.</p><div class="planning-actions"><button class="primary" data-group-response="accept" data-invite-message="${escapeHtml(message.id)}">Accept invitation</button><button class="secondary" data-group-response="decline" data-invite-message="${escapeHtml(message.id)}">Decline</button></div>` : ''}
+    ${invite.status === 'accepted' && organizations.organizations.some(workspace => workspace.id === invite.organization && workspace.state.conversations.some(chat => chat.id === invite.conversation && chat.members.includes(people[0]))) ? `<button class="secondary" data-open-group="${escapeHtml(invite.conversation)}" data-group-workspace="${escapeHtml(invite.organization)}">Open group</button>` : ''}
+    <p class="group-invite-error" role="alert"></p></section>`;
+}
+
+function bindGroupInvites() {
+  document.querySelectorAll('[data-group-response]').forEach(button => {
+    button.onclick = async () => {
+      const card = button.closest('.group-invite');
+      card.querySelectorAll('button').forEach(item => {
+        item.disabled = true;
+      });
+      try {
+        const result = await groupAction({
+          action: 'respond',
+          organization: organization.id,
+          message: button.dataset.inviteMessage,
+          response: button.dataset.groupResponse,
+        });
+        toast(
+          result.status === 'accepted'
+            ? 'You joined the group'
+            : result.status === 'declined'
+              ? 'Invitation declined'
+              : 'Invitation is no longer active',
+        );
+      } catch (error) {
+        card.querySelector('.group-invite-error').textContent = error.message;
+        card.querySelectorAll('button').forEach(item => {
+          item.disabled = false;
+        });
+      }
+    };
+  });
+  document.querySelectorAll('[data-open-group]').forEach(button => {
+    button.onclick = () => {
+      organization = selectOrganization(
+        organizations,
+        button.dataset.groupWorkspace,
+      );
+      state = organization.state;
+      people = organization.people;
+      selected = button.dataset.openGroup;
+      page = 'messages';
+      tab = 'chat';
+      search = '';
+      render();
+    };
+  });
 }
 
 function bindMembers() {

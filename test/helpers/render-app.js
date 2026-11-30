@@ -1,3 +1,4 @@
+import * as groupMembership from '../../src/group-membership.js';
 import * as mobile from '../../src/mobile.js';
 import * as planning from '../../src/planning.js';
 import * as eventEditing from '../../src/event-editing.js';
@@ -67,6 +68,7 @@ export async function renderScreens(sourcePath, profileValue, hostedData) {
   const context = vm.createContext({
     ...mobile,
     ...planning,
+    ...groupMembership,
     ...eventEditing,
     ...planningViews,
     ...files,

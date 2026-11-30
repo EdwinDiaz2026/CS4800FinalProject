@@ -1,3 +1,9 @@
+import {
+  groupInviteCandidates,
+  sendGroupInvites,
+  respondGroupInvite,
+  leaveHostedGroup,
+} from './group-membership.js';
 import {applyPlanningCommand} from '../../src/planning.js';
 import {shareAcrossWorkspaces} from './event-sharing.js';
 import {ensurePersonalWorkspace, createPersonalGroup} from './personal.js';
@@ -271,12 +277,41 @@ export function createApi(database, origin, {serverless = false} = {}) {
         );
         return true;
       }
+      if (route === 'group-candidates' && request.method === 'GET') {
+        reply(
+          response,
+          200,
+          await groupInviteCandidates(
+            database,
+            user.id,
+            url.searchParams.get('organization'),
+          ),
+        );
+        return true;
+      }
+      if (route === 'group-action' && request.method === 'POST') {
+        const data = await json(request);
+        const operations = {
+          invite: sendGroupInvites,
+          respond: respondGroupInvite,
+          leave: leaveHostedGroup,
+        };
+        if (!Object.hasOwn(operations, data.action)) {
+          fail(400, 'Unknown group action.');
+        }
+        reply(
+          response,
+          200,
+          await operations[data.action](database, user.id, data),
+        );
+        return true;
+      }
       if (route === 'personal-group' && request.method === 'POST') {
         const data = await json(request);
         reply(
           response,
           201,
-          await createPersonalGroup(database, user.id, data),
+          await createPersonalGroup(database, user.id, {...data, members: []}),
         );
         return true;
       }

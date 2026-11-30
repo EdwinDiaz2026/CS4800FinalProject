@@ -150,13 +150,39 @@ test(
         id: randomUUID(),
         name: 'Team',
         type: 'group',
-        members: [ids.owner, ids.member],
+        members: [ids.owner],
         moderators: [ids.owner],
         description: '',
       };
       let after = structuredClone(before);
       after.conversations.push(chat);
       assert.equal((await commit('owner', before, after)).status, 200);
+      assert.equal(
+        (
+          await request('owner', 'group-action', {
+            action: 'invite',
+            organization: org,
+            conversation: chat.id,
+            recipients: [ids.member],
+          })
+        ).status,
+        200,
+      );
+      const invitation = (await load('member')).messages.find(
+        message => message.groupInvite,
+      );
+      assert.equal(
+        (
+          await request('member', 'group-action', {
+            action: 'respond',
+            organization: org,
+            message: invitation.id,
+            response: 'accept',
+          })
+        ).status,
+        200,
+      );
+
       assert.equal((await load('outsider')).conversations.length, 0);
       before = await load('member');
       after = structuredClone(before);
@@ -167,10 +193,10 @@ test(
         text: 'Forged',
       });
       assert.equal((await commit('member', before, after)).status, 403);
-      after.messages[0].author = ids.member;
-      after.messages[0].text = 'Hello';
+      after.messages.at(-1).author = ids.member;
+      after.messages.at(-1).text = 'Hello';
       assert.equal((await commit('member', before, after)).status, 200);
-      assert.equal((await load('owner')).messages[0].text, 'Hello');
+      assert.equal((await load('owner')).messages.at(-1).text, 'Hello');
       before = await load('member');
       after = structuredClone(before);
       after.conversations[0].moderators.push(ids.member);

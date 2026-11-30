@@ -39,9 +39,6 @@ export async function createPersonalGroup(database, actor, data) {
     fail(400, 'Choose up to 100 connections for this group.');
   }
   const members = [...new Set(data.members)].filter(id => id !== actor);
-  if (!members.length) {
-    fail(400, 'Choose at least one connection.');
-  }
   return transaction(database, async client => {
     const connections = await connectionList(client, actor);
     if (

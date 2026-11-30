@@ -319,6 +319,22 @@ try {
     connectionDialog,
     openConversation: Boolean(requestedOrg),
     flush: () => queue,
+    async groupAction(command) {
+      await queue;
+      pending++;
+      try {
+        const result = await request('group-action', {
+          method: 'POST',
+          body: JSON.stringify(command),
+        });
+        const data = await request('bootstrap');
+        snapshot = structuredClone(data);
+        window.commonroomServer.data = data;
+        return {result, data};
+      } finally {
+        pending--;
+      }
+    },
     async plan(organization, command) {
       await queue;
       pending++;
