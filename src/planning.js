@@ -36,6 +36,28 @@ export function canManagePlan(item, chat, actor) {
   );
 }
 
+// Event creation and its optional task are saved together in both runtimes.
+export function addEventTask(state, event, actor) {
+  if (event.isTask !== true || event.sourceEventId) {
+    return state;
+  }
+  return applyPlanningCommand(
+    state,
+    {
+      action: 'create-task',
+      id: event.id,
+      conversation:
+        event.scope === 'personal' ? `personal:${actor}` : event.scope,
+      title: event.title,
+      notes: event.notes,
+      dueDate: event.date,
+      assignee: event.owner,
+      eventId: event.id,
+    },
+    actor,
+  );
+}
+
 /** Returns a new state; failures never partially mutate the original. */
 export function applyPlanningCommand(state, command, actor) {
   if (!command || typeof command !== 'object') {
@@ -44,9 +66,19 @@ export function applyPlanningCommand(state, command, actor) {
   const next = structuredClone(state);
   next.tasks ||= [];
   next.polls ||= [];
-  const chat = next.conversations.find(
-    item => item.id === command.conversation,
-  );
+  const personal =
+    command.conversation === `personal:${actor}` &&
+    ['create-task', 'edit-task', 'set-task-status', 'delete-task'].includes(
+      command.action,
+    );
+  const chat = personal
+    ? {
+      id: `personal:${actor}`,
+      type: 'group',
+      members: [actor],
+      moderators: [],
+    }
+    : next.conversations.find(item => item.id === command.conversation);
   if (chat?.type !== 'group' || !chat.members.includes(actor)) {
     fail(403, 'Only group members can access these plans.');
   }
@@ -115,7 +147,10 @@ export function applyPlanningCommand(state, command, actor) {
         (assignee && !chat.members.includes(assignee)) ||
         (eventId &&
           !next.events.some(
-            item => item.id === eventId && item.scope === chat.id,
+            item =>
+              item.id === eventId &&
+              (item.scope === chat.id ||
+                (personal && item.scope === 'personal')),
           ))
       ) {
         fail(400, 'Choose a valid due date, group member, and group event.');
@@ -235,6 +270,83 @@ export function planningDate(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
+// A shared copy may have edited notes or meeting metadata. Resolve its
+// source identity first; older cross-workspace snapshots have only details.
+function groupTodayEvents(candidates) {
+  const parents = new Map();
+  const root = key => {
+    let current = key;
+    while (parents.has(current) && parents.get(current) !== current) {
+      current = parents.get(current);
+    }
+    while (parents.has(key) && parents.get(key) !== current) {
+      const parent = parents.get(key);
+      parents.set(key, current);
+      key = parent;
+    }
+    return current;
+  };
+  const identity = (event, workspace, id) =>
+    JSON.stringify(['event', workspace, id, event.date, event.time]);
+  const legacy = new Map();
+  for (const event of candidates) {
+    const key = identity(event, event.workspace, event.id);
+    const aliases = [key];
+    if (event.sourceEventId) {
+      aliases.push(identity(event, event.workspace, event.sourceEventId));
+    }
+    if (event.originWorkspaceId && event.originEventId) {
+      aliases.push(
+        identity(event, event.originWorkspaceId, event.originEventId),
+      );
+    } else {
+      const details = JSON.stringify([
+        event.title?.trim(),
+        event.date,
+        event.time,
+        event.owner || key,
+        event.notes || '',
+        event.timeZone || '',
+        event.meetingLink || '',
+      ]);
+      // Only use this fallback across workspaces: independent events in
+      // one calendar must not merge just because their titles match.
+      const previous = legacy.get(details);
+      if (previous && previous.workspace !== event.workspace) {
+        aliases.push(previous.key);
+      } else if (!previous) {
+        legacy.set(details, {workspace: event.workspace, key});
+      }
+    }
+    for (const alias of aliases) {
+      parents.set(root(alias), root(key));
+    }
+  }
+  const events = new Map();
+  for (const event of candidates) {
+    const key = root(identity(event, event.workspace, event.id));
+    let entry = events.get(key);
+    if (!entry) {
+      entry = {...event, locations: []};
+      events.set(key, entry);
+    }
+    const location = entry.locations.find(
+      item => item.workspace === event.workspace,
+    );
+    if (!location) {
+      entry.locations.push(event);
+    } else if (
+      event.scope !== 'personal' &&
+      !event.scope.startsWith('personal:') &&
+      (location.scope === 'personal' || location.scope.startsWith('personal:'))
+    ) {
+      // Open the group calendar rather than its private sharing snapshot.
+      Object.assign(location, event);
+    }
+  }
+  return [...events.values()];
+}
+
 /** Dashboard covers all visible workspaces and uses local calendar days. */
 export function todaySummary(workspaces, actor, now = new Date()) {
   const today = planningDate(now);
@@ -242,7 +354,7 @@ export function todaySummary(workspaces, actor, now = new Date()) {
   end.setDate(end.getDate() + 7);
   const until = planningDate(end);
   const result = {today, events: [], tasks: [], polls: []};
-  const events = new Map();
+  const candidates = [];
   for (const workspace of workspaces) {
     const state = workspace.state;
     const groups = state.conversations.filter(chat =>
@@ -254,48 +366,24 @@ export function todaySummary(workspaces, actor, now = new Date()) {
       workspace: workspace.id,
       workspaceName: workspace.name,
     });
-    for (const event of state.events
-      .filter(
-        event =>
-          (event.scope === 'personal' ||
-            event.scope === `personal:${actor}` ||
-            ids.has(event.scope)) &&
-          event.date >= today &&
-          event.date < until,
-      )
-      .map(wrap)) {
-      // Cross-workspace shares are snapshots with new IDs. Match their
-      // details too, so existing shares can be grouped without a migration.
-      // Keep changed schedules/details and different organizers separate.
-      const key = JSON.stringify([
-        event.title?.trim(),
-        event.date,
-        event.time,
-        event.owner || `${workspace.id}:${event.sourceEventId || event.id}`,
-        event.notes || '',
-        event.timeZone || '',
-        event.meetingLink || '',
-      ]);
-      let entry = events.get(key);
-      if (!entry) {
-        entry = {...event, locations: []};
-        events.set(key, entry);
-      }
-      const location = entry.locations.find(
-        item => item.workspace === workspace.id,
-      );
-      if (!location) {
-        entry.locations.push(event);
-      } else if (ids.has(event.scope) && !ids.has(location.scope)) {
-        // Prefer the group's calendar over its private sharing snapshot.
-        Object.assign(location, event);
-      }
-    }
+    candidates.push(
+      ...state.events
+        .filter(
+          event =>
+            (event.scope === 'personal' ||
+              event.scope === `personal:${actor}` ||
+              ids.has(event.scope)) &&
+            event.date >= today &&
+            event.date < until,
+        )
+        .map(wrap),
+    );
     result.tasks.push(
       ...(state.tasks || [])
         .filter(
           task =>
-            ids.has(task.conversation) &&
+            (ids.has(task.conversation) ||
+              task.conversation === `personal:${actor}`) &&
             task.assignee === actor &&
             task.status !== 'done',
         )
@@ -312,7 +400,7 @@ export function todaySummary(workspaces, actor, now = new Date()) {
         .map(wrap),
     );
   }
-  result.events = [...events.values()];
+  result.events = groupTodayEvents(candidates);
   result.events.sort((a, b) =>
     (a.date + a.time).localeCompare(b.date + b.time),
   );

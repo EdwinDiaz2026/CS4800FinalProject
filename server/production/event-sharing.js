@@ -36,9 +36,20 @@ export async function shareAcrossWorkspaces(database, actor, data) {
     if (!chat?.members.includes(actor)) {
       fail(403, 'Conversation access denied.');
     }
-    // Only the chosen event details cross the workspace boundary.
+    // Keep a stable identity across snapshots and re-shares. This is only
+    // a grouping reference, never permission to read the source workspace.
+    const sourceEvent =
+      origin.state.events.find(item => item.id === event.sourceEventId) ||
+      event;
     const snapshot = {
       id: randomUUID(),
+      originEventId:
+        event.originEventId ||
+        sourceEvent.originEventId ||
+        event.sourceEventId ||
+        event.id,
+      originWorkspaceId:
+        event.originWorkspaceId || sourceEvent.originWorkspaceId || source,
       scope: `personal:${actor}`,
       title: event.title,
       notes: event.notes,

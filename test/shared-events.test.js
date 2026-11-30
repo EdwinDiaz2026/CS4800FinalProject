@@ -23,6 +23,13 @@ test('consent is per share and defaults to denied, including legacy messages', (
 test('only a group moderator can import; copy preserves fields and source', () => {
   const state = initialState();
   state.events.find(event => event.id === 'e4').color = 'purple-2';
+  Object.assign(
+    state.events.find(event => event.id === 'e4'),
+    {
+      originEventId: 'original',
+      originWorkspaceId: 'another-workspace',
+    },
+  );
   const original = structuredClone(
     state.events.find(event => event.id === 'e4'),
   );
@@ -38,7 +45,16 @@ test('only a group moderator can import; copy preserves fields and source', () =
   const copy = addSharedEvent(state, message.id);
   assert.equal(copy.scope, 'project');
   assert.notEqual(copy.id, original.id);
-  for (const key of ['title', 'date', 'time', 'owner', 'notes', 'color']) {
+  for (const key of [
+    'title',
+    'date',
+    'time',
+    'owner',
+    'notes',
+    'color',
+    'originEventId',
+    'originWorkspaceId',
+  ]) {
     assert.equal(copy[key], original[key]);
   }
   assert.deepEqual(

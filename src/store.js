@@ -162,6 +162,12 @@ export function addSharedEvent(state, messageId, actor = people[0]) {
     color: source.color,
     scope: status.scope,
     sourceEventId: status.sourceEventId,
+    ...(source.originEventId && source.originWorkspaceId
+      ? {
+        originEventId: source.originEventId,
+        originWorkspaceId: source.originWorkspaceId,
+      }
+      : {}),
     meetingId: source.meetingId,
     meetingLink: source.meetingLink,
     meetingEndedAt: source.meetingEndedAt,

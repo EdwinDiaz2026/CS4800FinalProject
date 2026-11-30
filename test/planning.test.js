@@ -318,3 +318,131 @@ test('Today keeps different schedules, organizers, and details separate', () => 
   );
   assert.equal(summary.events.length, 5);
 });
+
+test('Today follows shared source IDs despite changed notes and meeting links', () => {
+  const original = {
+    id: 'original',
+    title: 'Study Session',
+    scope: 'personal',
+    date: planningDate(new Date()),
+    time: '10:00',
+    owner: 'member',
+    notes: 'Original notes',
+    meetingLink: 'https://example.com/new-room',
+  };
+  const state = initial();
+  state.events = [
+    {
+      ...original,
+      id: 'copy',
+      sourceEventId: 'original',
+      scope: group,
+      notes: 'Older notes',
+      meetingLink: 'https://example.com/old-room',
+    },
+    original,
+    {...original, id: 'reshared', sourceEventId: 'copy', scope: group},
+  ];
+  const workspaces = [{id: 'work', name: 'Work', state}];
+  const before = structuredClone(workspaces);
+  const summary = todaySummary(workspaces, 'member');
+  assert.equal(summary.events.length, 1);
+  assert.equal(summary.events[0].locations[0].id, 'copy');
+  assert.deepEqual(workspaces, before);
+  const html = renderToday(workspaces, 'member');
+  assert.equal(
+    (html.match(/<strong>Study Session<\/strong>/g) || []).length,
+    1,
+  );
+  assert.match(html, /<strong>1<\/strong><span>events today/);
+});
+
+test('Today follows cross-workspace origins in any order, including re-shares', () => {
+  const original = {
+    id: 'original',
+    title: 'Study Session',
+    scope: 'personal',
+    date: '2026-11-20',
+    time: '10:00',
+    owner: 'member',
+    notes: 'New notes',
+  };
+  const copy = {
+    ...original,
+    id: 'snapshot',
+    originEventId: original.id,
+    originWorkspaceId: 'personal',
+    notes: 'Old notes',
+  };
+  const workspaces = [
+    {
+      id: 'personal',
+      name: 'Personal',
+      state: {...initial(), events: [original]},
+    },
+    {
+      id: 'group',
+      name: 'Study Group',
+      state: {
+        ...initial(),
+        events: [
+          copy,
+          {...copy, id: 'calendar-copy', sourceEventId: copy.id, scope: group},
+        ],
+      },
+    },
+    {
+      id: 'another',
+      name: 'Another Group',
+      state: {
+        ...initial(),
+        events: [{...copy, id: 'reshared', notes: 'More notes'}],
+      },
+    },
+  ];
+  for (const order of [workspaces, [...workspaces].reverse()]) {
+    const summary = todaySummary(
+      order,
+      'member',
+      new Date('2026-11-20T12:00:00'),
+    );
+    assert.equal(summary.events.length, 1);
+    assert.deepEqual(
+      summary.events[0].locations.map(item => item.workspace).sort(),
+      ['another', 'group', 'personal'],
+    );
+  }
+  // A recipient may see only copies, without access to the original.
+  assert.equal(
+    todaySummary(workspaces.slice(1), 'member', new Date('2026-11-20T12:00:00'))
+      .events.length,
+    1,
+  );
+  workspaces[2].state.events[0].date = '2026-11-21';
+  assert.equal(
+    todaySummary(workspaces, 'member', new Date('2026-11-20T12:00:00')).events
+      .length,
+    2,
+  );
+});
+
+test('Today preserves independent identical events within one calendar', () => {
+  const state = initial();
+  const event = {
+    id: 'one',
+    title: 'Session',
+    scope: 'personal',
+    date: '2026-11-20',
+    time: '10:00',
+    owner: 'member',
+  };
+  state.events = [event, {...event, id: 'two'}];
+  assert.equal(
+    todaySummary(
+      [{id: 'work', name: 'Work', state}],
+      'member',
+      new Date('2026-11-20T12:00:00'),
+    ).events.length,
+    2,
+  );
+});

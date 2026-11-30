@@ -4,7 +4,7 @@ import {
   meetingStatus,
 } from './meeting-links.js';
 import {installMobileViewport} from './mobile.js';
-import {applyPlanningCommand} from './planning.js';
+import {applyPlanningCommand, addEventTask} from './planning.js';
 import {renderTasks, renderPolls, renderToday} from './planning-view.js';
 import {trackChatScroll} from './chat-scroll.js';
 import {
@@ -1765,6 +1765,11 @@ function addEvent(scheduleMeeting = false) {
       'person<select name="owner">',
       `${members.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(displayName(name))}</option>`).join('')}`,
       `</select></label>${colorPicker()}${meetingFields(scope, scheduleMeeting)}`,
+      '<label class="check"><input type="checkbox" name="isTask" ',
+      'aria-describedby="event-task-help">Also add as a task</label>',
+      '<p class="muted" id="event-task-help">Appears in the responsible ',
+      'person’s Today tasks, due on the event date. The event stays on ',
+      'the calendar.</p>',
       '<label>Notes<textarea name="notes" rows="3" maxlength="2000" ',
       'placeholder="What should everyone know?"></textarea></label><p ',
       'class="muted">',
@@ -1794,8 +1799,9 @@ function addEvent(scheduleMeeting = false) {
       toast('Add a meeting link.');
       return;
     }
-    state.events.push({
+    const newEvent = {
       ...file,
+      ...(file.isTask ? {isTask: true} : {}),
       color: eventColor(file.color).id,
       title: file.title.trim(),
       scope,
@@ -1813,13 +1819,20 @@ function addEvent(scheduleMeeting = false) {
       meetingConversation:
         file.isMeeting || meetingLink ? file.meetingConversation : undefined,
       id: crypto.randomUUID(),
-    });
+    };
+    try {
+      const next = {...state, events: [...state.events, newEvent]};
+      Object.assign(state, addEventTask(next, newEvent, people[0]));
+    } catch (error) {
+      toast(error.message);
+      return;
+    }
     month = new Date(file.date + 'T12:00:00');
     month.setDate(1);
     persist();
     query('#dialog').close();
     render();
-    toast('Event added to the calendar');
+    toast(file.isTask ? 'Event and task created' : 'Event added to the calendar');
   };
 }
 
@@ -1958,9 +1971,9 @@ function bindSidebarToggle() {
 }
 
 // Keep forms open on failed saves and preserve their input for a retry.
-function planningForm(title, fields, makeCommand) {
-  const workspaceId = organization.id;
-  const conversation = selected;
+function planningForm(title, fields, makeCommand, context = {}) {
+  const workspaceId = context.workspaceId || organization.id;
+  const conversation = context.conversation || selected;
   dialog(
     title,
     `<form id="planning-form">${fields}<p id="planning-error" role="alert"></p><button class="primary" type="submit">Save</button></form>`,
@@ -2077,22 +2090,23 @@ function pollForm() {
   };
 }
 
-function bindPlanning() {
-  query('#new-task')?.addEventListener('click', () => taskForm());
-  query('#new-poll')?.addEventListener('click', pollForm);
-  document.querySelectorAll('[data-edit-task]').forEach(button => {
-    button.onclick = () => taskForm(button.dataset.editTask);
-  });
+function bindTaskActions() {
   document
     .querySelectorAll('[data-task-status],[data-delete-task]')
     .forEach(button => {
       button.onclick = () => {
         const deleting = Boolean(button.dataset.deleteTask);
-        const task = state.tasks.find(
+        const workspace = organizations.organizations.find(
+          item => item.id === (button.dataset.taskWorkspace || organization.id),
+        );
+        const task = (workspace.state.tasks || []).find(
           item =>
             item.id ===
             (button.dataset.deleteTask || button.dataset.taskStatus),
         );
+        if (!task) {
+          return toast('This task is no longer available.');
+        }
         planningForm(
           deleting
             ? 'Delete task?'
@@ -2106,9 +2120,19 @@ function bindPlanning() {
             revision: task.revision,
             status: task.status === 'done' ? 'open' : 'done',
           }),
+          {workspaceId: workspace.id, conversation: task.conversation},
         );
       };
     });
+}
+
+function bindPlanning() {
+  query('#new-task')?.addEventListener('click', () => taskForm());
+  query('#new-poll')?.addEventListener('click', pollForm);
+  document.querySelectorAll('[data-edit-task]').forEach(button => {
+    button.onclick = () => taskForm(button.dataset.editTask);
+  });
+  bindTaskActions();
   document.querySelectorAll('[data-vote]').forEach(button => {
     button.onclick = () => {
       const poll = state.polls.find(item => item.id === button.dataset.vote);
@@ -2528,6 +2552,9 @@ function bindEventDetails() {
         if (!event) {
           return toast('This event is no longer available.');
         }
+        const linkedTask = (state.tasks || []).find(
+          task => task.eventId === event.id && task.assignee === people[0],
+        );
         dialog(
           escapeHtml(event.title),
           `<section class="event-popup" data-meeting-surface>
@@ -2536,6 +2563,7 @@ function bindEventDetails() {
             <p class="event-color-label" style="${eventColorStyle(event)}">
               <span></span>${eventColor(event.color).name}</p>
             <p class="event-notes">${escapeHtml(event.notes || 'No extra notes yet.')}</p>
+            ${linkedTask ? `<p class="planning-meta">Task: ${linkedTask.status === 'done' ? 'Complete' : 'Open'}</p><button class="secondary" data-task-status="${escapeHtml(linkedTask.id)}">${linkedTask.status === 'done' ? 'Reopen task' : 'Mark complete'}</button>` : ''}
             ${event.meetingId ? meetingActions(event) : ''}
             <div class="event-popup-actions">
 
@@ -2548,6 +2576,7 @@ function bindEventDetails() {
           query('#detail-delete').onclick = () => deleteEventDialog(event.id);
         }
         bindMeetingStatus();
+        bindTaskActions();
         query('#detail-share').onclick = () => {
           query('#dialog').close();
           sharePicker(event.id);

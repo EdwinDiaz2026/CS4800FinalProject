@@ -3,6 +3,7 @@ import {
   canManageMeeting,
 } from '../../src/meeting-links.js';
 import {fail, text, uuid} from './security.js';
+import {addEventTask} from '../../src/planning.js';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const member = (chat, actor) => chat?.members.includes(actor);
@@ -33,7 +34,10 @@ export function visibleState(state, actor) {
     conversations,
     messages,
     events,
-    tasks: (state.tasks || []).filter(item => ids.has(item.conversation)),
+    tasks: (state.tasks || []).filter(
+      item =>
+        ids.has(item.conversation) || item.conversation === `personal:${actor}`,
+    ),
     polls: (state.polls || []).filter(item => ids.has(item.conversation)),
   };
 }
@@ -60,7 +64,7 @@ export async function applyChanges(
   members,
   upload,
 ) {
-  const updated = structuredClone(state);
+  let updated = structuredClone(state);
   const currentView = visibleState(state, actor);
   for (const kind of ['conversations', 'events', 'messages']) {
     for (const change of changes(before[kind], after[kind])) {
@@ -228,6 +232,7 @@ export async function applyChanges(
           time: next.time,
           owner: next.owner,
           color: text(next.color || 'teal', 30),
+          ...(next.isTask === true ? {isTask: true} : {}),
         };
         if (next.meetingLink && !next.sourceEventId) {
           const manager = updated.conversations.find(
@@ -284,6 +289,7 @@ export async function applyChanges(
             addedBy: actor,
           };
           delete event.meetingConversation;
+          delete event.isTask;
         } else if (next.meetingId) {
           if (
             !uuid(next.meetingId) ||
@@ -300,6 +306,7 @@ export async function applyChanges(
           event.meetingConversation = next.meetingConversation;
         }
         updated.events.push(event);
+        updated = addEventTask(updated, event, actor);
       }
       if (kind === 'messages') {
         const chat = updated.conversations.find(

@@ -1,4 +1,5 @@
 import {shareAcrossWorkspaces} from '../server/production/event-sharing.js';
+import {todaySummary} from '../src/planning.js';
 import {applyChanges} from '../server/production/state.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -386,6 +387,8 @@ test('personal events share to DMs and groups without exposing the private calen
       ).state;
       assert.equal(view.events.length, 1);
       assert.equal(view.events[0].title, 'Shared plans');
+      assert.equal(view.events[0].originEventId, eventId);
+      assert.equal(view.events[0].originWorkspaceId, personal);
       assert.equal(view.events[0].notes, 'Selected notes');
       assert.equal(view.events[0].meetingLink, 'https://example.com/meeting');
       assert.equal(view.events[0].meetingConversation, target.conversation);
@@ -416,8 +419,22 @@ test('personal events share to DMs and groups without exposing the private calen
         assert.ok(
           updated.events.some(event => event.scope === 'personal:' + recipient),
         );
+        const copy = updated.events.find(
+          event => event.scope === 'personal:' + recipient,
+        );
+        assert.equal(copy.originEventId, eventId);
+        assert.equal(copy.originWorkspaceId, personal);
       }
     }
+    const sharedView = await api.bootstrap(owner);
+    assert.equal(
+      todaySummary(
+        sharedView.organizations,
+        owner,
+        new Date('2026-11-01T12:00:00'),
+      ).events.filter(event => event.title === 'Shared plans').length,
+      1,
+    );
     const hidden = await api.bootstrap(outsider);
     assert.ok(
       !hidden.organizations.some(
