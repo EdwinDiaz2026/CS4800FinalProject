@@ -1,5 +1,6 @@
 import * as mobile from '../../src/mobile.js';
 import * as planning from '../../src/planning.js';
+import * as eventEditing from '../../src/event-editing.js';
 import * as planningViews from '../../src/planning-view.js';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
@@ -66,6 +67,7 @@ export async function renderScreens(sourcePath, profileValue, hostedData) {
   const context = vm.createContext({
     ...mobile,
     ...planning,
+    ...eventEditing,
     ...planningViews,
     ...files,
     ...scrolling,

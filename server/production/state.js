@@ -4,6 +4,11 @@ import {
 } from '../../src/meeting-links.js';
 import {fail, text, uuid} from './security.js';
 import {addEventTask} from '../../src/planning.js';
+import {
+  eventEditFields,
+  updateCalendarEvent,
+  validMeetingTime,
+} from '../../src/event-editing.js';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const member = (chat, actor) => chat?.members.includes(actor);
@@ -145,6 +150,25 @@ export async function applyChanges(
           chat => chat.id === existing?.scope,
         );
         if (old && next) {
+          const ordinaryFields = eventEditFields.filter(
+            key => key !== 'meetingLink',
+          );
+          if (ordinaryFields.some(key => !same(old[key], next[key]))) {
+            updated = updateCalendarEvent(
+              updated,
+              id,
+              {
+                ...next,
+                scope: existing.scope,
+              },
+              actor,
+              {hosted: true},
+            );
+            if (next.scope !== old.scope) {
+              fail(403, 'An event cannot move to another calendar.');
+            }
+            continue;
+          }
           const {
             meetingLink: oldLink,
             meetingEndedAt: oldEnd,
@@ -401,29 +425,4 @@ export async function applyChanges(
     }
   }
   return updated;
-}
-
-function validMeetingTime(event) {
-  try {
-    const parts = Object.fromEntries(
-      new Intl.DateTimeFormat('en-CA', {
-        timeZone: event.timeZone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23',
-      })
-        .formatToParts(new Date(event.meetingStartsAt))
-        .map(part => [part.type, part.value]),
-    );
-    return (
-      typeof event.timeZone === 'string' &&
-      `${parts.year}-${parts.month}-${parts.day}` === event.date &&
-      `${parts.hour}:${parts.minute}` === event.time
-    );
-  } catch {
-    return false;
-  }
 }

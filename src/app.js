@@ -5,6 +5,7 @@ import {
 } from './meeting-links.js';
 import {installMobileViewport} from './mobile.js';
 import {applyPlanningCommand, addEventTask} from './planning.js';
+import {canEditEvent, updateCalendarEvent} from './event-editing.js';
 import {renderTasks, renderPolls, renderToday} from './planning-view.js';
 import {trackChatScroll} from './chat-scroll.js';
 import {
@@ -304,9 +305,10 @@ function meetingsPage(conversation) {
     }</div></section>`;
 }
 
-function meetingFields(scope, scheduleMeeting) {
+function meetingFields(scope, scheduleMeeting, editing) {
   const group = state.conversations.find(item => item.id === scope);
-  if (group?.type === 'group' && !group.moderators?.includes(people[0])) {
+  if (group?.type === 'group' && !group.moderators?.includes(people[0]) &&
+    !(editing && canManageMeeting(state, editing, people[0]))) {
     return '';
   }
   return `<label class="check share-permission"><input type="checkbox" name="isMeeting" ${scheduleMeeting ? 'checked' : ''}>Virtual meeting</label>
@@ -1746,15 +1748,28 @@ function sharePicker(eventId) {
   };
 }
 
-function addEvent(scheduleMeeting = false) {
+function addEvent(scheduleMeeting = false, eventId) {
+  const targetState = state;
+  const existing = eventId
+    ? state.events.find(item => item.id === eventId)
+    : null;
+  if (eventId && !canEditEvent(state, existing, people[0])) {
+    return toast('You do not have permission to edit this event.');
+  }
   const scope =
-    page === 'calendar' || currentConversation()?.type === 'dm'
+    existing?.scope ||
+    (page === 'calendar' || currentConversation()?.type === 'dm'
       ? 'personal'
-      : selected;
+      : selected);
   const members =
-    scope === 'personal' ? [people[0]] : currentConversation().members;
+    scope === 'personal'
+      ? [people[0]]
+      : state.conversations.find(chat => chat.id === scope).members;
+  const ownerChoices = [
+    ...new Set([...members, ...(existing ? [existing.owner] : [])]),
+  ];
   dialog(
-    'Make room for a plan',
+    existing ? 'Edit event' : 'Make room for a plan',
     [
       '<form id="event-form"><label>Event title<input name="title" ',
       'required maxlength="100" placeholder="e.g. Sprint ',
@@ -1763,8 +1778,8 @@ function addEvent(scheduleMeeting = false) {
       '"></label><label>Time<input type="time" name="time" ',
       'value="10:00" required></label></div><label>Responsible ',
       'person<select name="owner">',
-      `${members.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(displayName(name))}</option>`).join('')}`,
-      `</select></label>${colorPicker()}${meetingFields(scope, scheduleMeeting)}`,
+      `${ownerChoices.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(displayName(name))}</option>`).join('')}`,
+      `</select></label>${colorPicker()}${meetingFields(scope, scheduleMeeting, existing)}`,
       '<label class="check"><input type="checkbox" name="isTask" ',
       'aria-describedby="event-task-help">Also add as a task</label>',
       '<p class="muted" id="event-task-help">Appears in the responsible ',
@@ -1774,15 +1789,45 @@ function addEvent(scheduleMeeting = false) {
       'placeholder="What should everyone know?"></textarea></label><p ',
       'class="muted">',
       `${scope === 'personal' ? 'Added to your personal calendar. You choose when to share it.' : 'Added to this group’s shared calendar.'}`,
-      '</p><button class="primary">Create event</button></form>',
+      existing
+        ? ' Changes apply to this calendar; separate copies on other calendars stay independent.'
+        : '',
+      '</p><p id="event-save-error" role="alert"></p>',
+      `<button class="primary" type="submit">${existing ? 'Save changes' : 'Create event'}</button></form>`,
     ].join(''),
   );
+  if (existing) {
+    const form = query('#event-form');
+    for (const key of [
+      'title',
+      'date',
+      'time',
+      'owner',
+      'notes',
+      'meetingLink',
+      'meetingConversation',
+    ]) {
+      if (form.elements.namedItem(key)) {
+        form.elements.namedItem(key).value = existing[key] || '';
+      }
+    }
+    form.elements.namedItem('color').value = eventColor(existing.color).id;
+    query('#color-name').textContent = eventColor(existing.color).name;
+    form.elements.namedItem('isTask').checked = (state.tasks || []).some(
+      task => task.id === existing.id && task.eventId === existing.id,
+    );
+    const meeting = form.elements.namedItem('isMeeting');
+    if (meeting && existing.meetingId) {
+      meeting.checked = true;
+      meeting.disabled = true;
+    }
+  }
   query('#event-form').addEventListener('change', event => {
     if (event.target.name === 'color') {
       query('#color-name').textContent = eventColor(event.target.value).name;
     }
   });
-  query('#event-form').onsubmit = event => {
+  query('#event-form').onsubmit = async event => {
     event.preventDefault();
     const file = Object.fromEntries(new FormData(event.target));
     if (!file.title.trim()) {
@@ -1800,15 +1845,24 @@ function addEvent(scheduleMeeting = false) {
       return;
     }
     const newEvent = {
-      ...file,
-      ...(file.isTask ? {isTask: true} : {}),
+      ...(existing || {}),
+      date: file.date,
+      time: file.time,
+      owner: file.owner,
+      notes: file.notes,
+      isTask: Boolean(file.isTask),
       color: eventColor(file.color).id,
       title: file.title.trim(),
       scope,
       meetingId:
-        file.isMeeting || meetingLink ? crypto.randomUUID() : undefined,
+        existing?.meetingId ||
+        (file.isMeeting || meetingLink ? crypto.randomUUID() : undefined),
       meetingLink: meetingLink || undefined,
-      ...(window.commonroomServer && (file.isMeeting || meetingLink)
+      ...(window.commonroomServer &&
+      (existing?.meetingId || file.isMeeting || meetingLink) &&
+      (!existing?.meetingStartsAt ||
+        existing.date !== file.date ||
+        existing.time !== file.time)
         ? {
           meetingStartsAt: new Date(
               `${file.date}T${file.time}`,
@@ -1817,22 +1871,53 @@ function addEvent(scheduleMeeting = false) {
         }
         : {}),
       meetingConversation:
-        file.isMeeting || meetingLink ? file.meetingConversation : undefined,
-      id: crypto.randomUUID(),
+        existing?.meetingId || file.isMeeting || meetingLink
+          ? (file.meetingConversation ?? existing?.meetingConversation)
+          : undefined,
+      id: existing?.id || crypto.randomUUID(),
     };
+    const previousEvents = targetState.events;
+    const previousTasks = targetState.tasks;
+    const button = event.target.querySelector('[type="submit"]');
+    const modal = query('#dialog');
+    const preventClose = event => event.preventDefault();
+    button.disabled = true;
+    query('#close-dialog').disabled = true;
+    modal.addEventListener('cancel', preventClose);
+    query('#event-save-error').textContent = '';
     try {
-      const next = {...state, events: [...state.events, newEvent]};
-      Object.assign(state, addEventTask(next, newEvent, people[0]));
+      const next = existing
+        ? updateCalendarEvent(targetState, existing.id, newEvent, people[0], {
+          hosted: Boolean(window.commonroomServer),
+        })
+        : addEventTask(
+          {...targetState, events: [...targetState.events, newEvent]},
+          newEvent,
+          people[0],
+        );
+      Object.assign(targetState, next);
+      await saveOrganizations(localStorage, organizations);
+      month = new Date(file.date + 'T12:00:00');
+      month.setDate(1);
+      modal.close();
+      render();
+      toast(
+        existing
+          ? 'Event updated'
+          : file.isTask
+            ? 'Event and task created'
+            : 'Event added to the calendar',
+      );
     } catch (error) {
-      toast(error.message);
-      return;
+      targetState.events = previousEvents;
+      targetState.tasks = previousTasks;
+      query('#event-save-error').textContent =
+        error.message || 'Could not save the event. Try again.';
+    } finally {
+      button.disabled = false;
+      query('#close-dialog').disabled = false;
+      modal.removeEventListener('cancel', preventClose);
     }
-    month = new Date(file.date + 'T12:00:00');
-    month.setDate(1);
-    persist();
-    query('#dialog').close();
-    render();
-    toast(file.isTask ? 'Event and task created' : 'Event added to the calendar');
   };
 }
 
@@ -2567,11 +2652,15 @@ function bindEventDetails() {
             ${event.meetingId ? meetingActions(event) : ''}
             <div class="event-popup-actions">
 
+              ${canEditEvent(state, event, people[0]) ? '<button class="secondary" id="detail-edit">Edit event</button>' : ''}
               <button class="secondary" id="detail-share">Share event <svg class="ui-icon" data-icon="arrow-up-right" aria-hidden="true" focusable="false"><use href="/src/icons.svg#arrow-up-right"></use></svg></button>
               ${canDeleteEvent(state, event.id, people[0]) ? '<button class="primary danger" id="detail-delete">Delete event</button>' : ''}
             </div>
           </section>`,
         );
+        if (query('#detail-edit')) {
+          query('#detail-edit').onclick = () => addEvent(false, event.id);
+        }
         if (query('#detail-delete')) {
           query('#detail-delete').onclick = () => deleteEventDialog(event.id);
         }

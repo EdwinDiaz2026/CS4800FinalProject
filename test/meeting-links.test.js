@@ -87,9 +87,10 @@ test('past meetings remain active until manually ended, and moderator notes pers
   f.state = result;
   await update(f, f.mod, {postMeetingNotes: 'Updated action items'});
   await assert.rejects(update(f, f.mod, {meetingEndedAt: ''}), {status: 403});
-  await assert.rejects(update(f, f.mod, {title: 'Unauthorized edit'}), {
-    status: 403,
-  });
+  assert.equal(
+    (await update(f, f.mod, {title: 'Updated title'})).events[0].title,
+    'Updated title',
+  );
 });
 test('only moderators can create linked group meetings; personal owners can create and manage theirs', async () => {
   const f = fixture();
