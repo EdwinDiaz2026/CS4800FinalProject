@@ -362,6 +362,7 @@ try {
     void refresh().catch(error => {
       const label = document.querySelector('#sync-status');
       if (label) {
+        label.classList.remove('visually-hidden');
         label.textContent =
           error.status === 401
             ? 'Session expired — reload to sign in'

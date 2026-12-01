@@ -553,3 +553,28 @@ button:disabled{cursor:default;opacity:.55}
   :root[data-keyboard-open="true"] #toast{bottom:auto;top:calc(var(--mobile-app-top,0px) + 8px)}
   :root[data-keyboard-open="true"] .chat-heading,:root[data-keyboard-open="true"] .chat-panel .search-wrap{display:none}
 }
+
+/* Keep workspace navigation inside the viewport, even with many chats. */
+@media(min-width:721px){
+  #app:has(>.sidebar){height:100dvh;min-height:0;overflow:hidden}
+  #app:has(>.sidebar)>main{min-height:0;overflow:auto}
+  #workspace-sidebar{min-height:0;overflow:hidden}
+  .sidebar> :not(.sidebar-scroll){flex-shrink:0}
+  .sidebar-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+  .sidebar-collapsed .sidebar-scroll{width:100%}
+  .sidebar-bottom{flex-shrink:0}
+}
+.app-help{display:flex;align-items:center;justify-content:center;flex-shrink:0;width:44px;height:44px;margin-left:auto;border-radius:50%}
+.app-help .ui-icon{width:23px;height:23px}
+.app-help:hover{background:var(--ap-soft);color:var(--ap-accent)}
+dialog:has(.app-guide){width:calc(100% - 32px);max-width:640px}
+.app-guide{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 24px;font-size:14px;line-height:1.65}
+.app-guide>.muted,.app-guide>.primary{grid-column:1/-1}
+.app-guide>.primary{justify-self:start}
+.app-guide section{margin:0}
+.app-guide h3{font-size:15px;margin:0 0 5px}
+.app-guide p{margin:0;color:var(--muted)}
+.app-guide>.primary{margin-top:4px}
+.visually-hidden{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap;border:0!important}
+
+@media(max-width:720px){.app-guide{grid-template-columns:1fr}}

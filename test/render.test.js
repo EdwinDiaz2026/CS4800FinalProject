@@ -40,7 +40,12 @@ test('existing screens retain markup apart from added navigation controls', asyn
       assert.match(markup, /Schedule meeting/);
       continue;
     }
+    assert.match(markup, /id="app-help"[^>]*aria-label="How to use PlanTogether"/);
+    assert.match(markup, /class="sidebar-scroll"/);
     const originalMarkup = markup
+      .replace(/<button id="app-help"[^>]*>[\s\S]*?<\/button>/, '')
+      .replace('<div class="sidebar-scroll">', '')
+      .replace('</div><div class="sidebar-bottom">', '<div class="sidebar-bottom">')
       .replace(
         /<svg class="ui-icon" data-icon="([^"]+)"[^>]*><use[^>]*><\/use><\/svg>/g,
         (_, name) =>

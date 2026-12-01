@@ -1432,6 +1432,7 @@ function openMobileMore() {
 }
 
 function render() {
+  const sidebarScrollTop = query('.sidebar-scroll')?.scrollTop || 0;
   saveChatScroll();
   if (settingsSection()) {
     renderSettings(settingsSection());
@@ -1455,7 +1456,7 @@ function render() {
     `${escapeHtml(workspaceName())}`,
     '</strong><small>Switch organization</small></span><span ',
     'class="workspace-chevron" ',
-    'aria-hidden="true">⌄</span></button><div ',
+    'aria-hidden="true">⌄</span></button><div class="sidebar-scroll"><div ',
     'class="nav-label">WORKSPACE</div><button class="nav ',
     `${page === 'connections' ? 'active' : ''}`,
     `" data-page="connections" aria-label="${directoryLabel()}" `,
@@ -1474,7 +1475,7 @@ function render() {
     `${renderGroupLinks()}`,
     '<div class="section-label">DIRECT MESSAGES <button data-new="dm" ',
     'aria-label="New direct message">+</button></div>',
-    `${renderDirectMessageLinks()}<div class="sidebar-bottom"><div `,
+    `${renderDirectMessageLinks()}</div><div class="sidebar-bottom"><div `,
     'class="local-badge"><span></span> LOCAL PROTOTYPE</div><p>Your ',
     'space to stay in sync.</p><a class="profile profile-settings-link" href="#settings/profile" aria-label="Open profile and account settings" title="Profile and account settings">',
     `${avatar(people[0])}<div><strong>${escapeHtml(profile.displayName)}</strong><small>`,
@@ -1487,7 +1488,7 @@ function render() {
     ' <span>/</span> ',
     `${page === 'today' ? 'Today' : page === 'workspace-settings' ? 'Workspace settings' : page === 'calendar' ? 'My calendar' : page === 'connections' ? directoryLabel() : 'Messages'}`,
     '</div><span class="demo-note">Demo workspace · saved on this ',
-    `browser</span>${window.commonroomServer ? '<small id="sync-status" role="status">Connected</small>' : ''}</header>${renderMainContent(conversation)}`,
+    `browser</span>${window.commonroomServer ? '<small id="sync-status" class="visually-hidden" role="status">Connected</small>' : ''}<button id="app-help" class="app-help icon-button" aria-label="How to use PlanTogether" aria-haspopup="dialog" title="How to use PlanTogether"><svg class="ui-icon" data-icon="help" aria-hidden="true" focusable="false"><use href="/src/icons.svg#help"></use></svg></button></header>${renderMainContent(conversation)}`,
     `</main>${mobileNavigation()}`,
   ].join('');
   if (window.commonroomServer) {
@@ -1497,6 +1498,7 @@ function render() {
   }
   renderedWorkspaceSignature = workspaceRenderSignature(organizations);
   bind();
+  query('.sidebar-scroll').scrollTop = sidebarScrollTop;
   const list = query('#message-list');
   if (list?.addEventListener) {
     renderedChatKey = JSON.stringify([organization.id, selected, search]);
@@ -1669,6 +1671,24 @@ function dialog(title, body) {
     `<div class="dialog-title"><h2>${title}</h2><button id="close-dialog" class="icon-button" aria-label="Close dialog">×</button></div>${body}`;
   query('#close-dialog').onclick = () => query('#dialog').close();
   query('#dialog').showModal();
+}
+
+function openAppHelp() {
+  dialog(
+    'Your guide to PlanTogether',
+    `<div class="app-guide">
+      <p class="muted">Keep conversations and plans together. Here’s where to start.</p>
+      <section><h3>Your workspaces &amp; people</h3><p>Switch between Personal and your organizations at the top left. Add connections in Personal, or find teammates under Colleagues.</p></section>
+      <section><h3>Start a conversation</h3><p>Use + to start a chat or group. Invite people later from Members; they accept invitations in direct messages.</p></section>
+      <section><h3>Plan with your calendar</h3><p>Create, share, and reschedule events in My calendar or a group calendar. Open an event for details and editing options.</p></section>
+      <section><h3>See what’s next</h3><p>Today gathers upcoming events, your tasks, and unanswered polls. Choose “Also add as a task” when creating an event to track it there.</p></section>
+      <section><h3>Coordinate in a group</h3><p>Assign work in Tasks and vote on times in Polls. Find shared files, meetings, and events in their own tabs.</p></section>
+      <section><h3>Make it yours</h3><p>Open your profile to change settings and appearance. On mobile, use Chats for conversations and More for settings.</p></section>
+      <button class="primary" id="dismiss-app-help">Got it</button>
+    </div>`,
+  );
+  query('#dialog').scrollTop = 0;
+  query('#dismiss-app-help').onclick = () => query('#dialog').close();
 }
 
 function eventShareDestinations() {
@@ -2283,6 +2303,7 @@ function bindPlanning() {
 }
 
 function bind() {
+  query('#app-help').onclick = openAppHelp;
   bindGroupInvites();
   bindPlanning();
   bindSidebarToggle();
