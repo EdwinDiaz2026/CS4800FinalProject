@@ -200,7 +200,8 @@ needed. Deploy the browser and API changes together.
 
 ## Removing connections
 
-Hosted users can open **Personal → Connections → Remove**, then confirm.
+Hosted users can open **Personal → Connections**, click a person’s name or avatar,
+then choose **Remove connection** in their profile and confirm.
 Removal is mutual: both people lose the connection listing and can no longer
 invite each other to new personal groups through that connection. Existing
 conversations, messages, and shared groups remain available; this is not a

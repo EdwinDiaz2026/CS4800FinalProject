@@ -559,9 +559,6 @@ function renderConnectionList() {
         '</div></div><button class="primary" data-contact="',
         `${escapeHtml(name)}" aria-label="Message ${escapeHtml(name)}`,
         '">Message <svg class="ui-icon" data-icon="arrow-up-right" aria-hidden="true" focusable="false"><use href="/src/icons.svg#arrow-up-right"></use></svg></button>',
-        window.commonroomServer
-          ? `<button class="text-button" data-remove-connection="${escapeHtml(name)}" aria-label="Remove connection with ${escapeHtml(displayName(name))}">Remove</button>`
-          : '',
         '</article>',
       ].join('');
     })
@@ -2643,10 +2640,14 @@ function bindAddShared() {
 
 function connectionProfileContent(id) {
   const member = window.commonroomServer?.data.profiles[id] || {};
+  const connected = window.commonroomServer?.data.connections?.some(
+    item => item.id === id,
+  );
   return `<section class="connection-profile-card">
     <div class="connection-profile-heading">${avatar(id)}<h3>${escapeHtml(displayName(id))}</h3></div>
     <dl><dt>Role or title</dt><dd>${escapeHtml(member.title || 'No role or title added yet.')}</dd>
     <dt>Bio</dt><dd class="connection-profile-bio">${escapeHtml(member.bio || 'No bio added yet.')}</dd></dl>
+    ${connected ? `<div class="planning-actions"><button class="text-button" data-remove-connection="${escapeHtml(id)}" aria-label="Remove connection with ${escapeHtml(displayName(id))}">Remove connection</button></div>` : ''}
     </section>`;
 }
 
@@ -2658,6 +2659,7 @@ function bindConnectionProfiles() {
         return;
       }
       dialog('Connection profile', connectionProfileContent(id));
+      bindConnectionRemoval();
     };
   });
 }
@@ -2670,7 +2672,7 @@ function bindContactMessages() {
     );
 }
 
-function bindConnectionSearch() {
+function bindConnectionRemoval() {
   document.querySelectorAll('[data-remove-connection]').forEach(button => {
     button.onclick = () => {
       const id = button.dataset.removeConnection;
@@ -2706,6 +2708,9 @@ function bindConnectionSearch() {
       };
     };
   });
+}
+
+function bindConnectionSearch() {
   if (query('#share-connection')) {
     query('#share-connection').onclick = () => {
       if (isPersonal()) {

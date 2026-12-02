@@ -40,12 +40,18 @@ test('existing screens retain markup apart from added navigation controls', asyn
       assert.match(markup, /Schedule meeting/);
       continue;
     }
-    assert.match(markup, /id="app-help"[^>]*aria-label="How to use PlanTogether"/);
+    assert.match(
+      markup,
+      /id="app-help"[^>]*aria-label="How to use PlanTogether"/,
+    );
     assert.match(markup, /class="sidebar-scroll"/);
     const originalMarkup = markup
       .replace(/<button id="app-help"[^>]*>[\s\S]*?<\/button>/, '')
       .replace('<div class="sidebar-scroll">', '')
-      .replace('</div><div class="sidebar-bottom">', '<div class="sidebar-bottom">')
+      .replace(
+        '</div><div class="sidebar-bottom">',
+        '<div class="sidebar-bottom">',
+      )
       .replace(
         /<svg class="ui-icon" data-icon="([^"]+)"[^>]*><use[^>]*><\/use><\/svg>/g,
         (_, name) =>
@@ -297,8 +303,12 @@ test('Personal lists outside connections and their DMs without organization chat
   assert.equal(screens.shareDestinations[0].workspace, 'pair');
   assert.match(screens.hostedConnections, /Outside Friend/);
   assert.match(screens.hostedConnections, /data-view-profile="friend"/);
-  assert.match(screens.hostedConnections, /data-remove-connection="friend"/);
-  assert.match(screens.hostedConnections, /Remove connection with Outside Friend/);
+  assert.doesNotMatch(screens.hostedConnections, /data-remove-connection/);
+  assert.match(screens.connectionProfile, /data-remove-connection="friend"/);
+  assert.match(
+    screens.connectionProfile,
+    /Remove connection with Outside Friend/,
+  );
   assert.match(screens.connectionProfile, /Student &amp; worker/);
   assert.match(screens.connectionProfile, /&lt;script&gt;/);
   assert.doesNotMatch(screens.connectionProfile, /<script>/);
