@@ -5,7 +5,10 @@ import {
   leaveHostedGroup,
 } from './group-membership.js';
 import {applyPlanningCommand} from '../../src/planning.js';
-import {shareAcrossWorkspaces} from './event-sharing.js';
+import {
+  shareAcrossWorkspaces,
+  addGroupEventToPersonal,
+} from './event-sharing.js';
 import {ensurePersonalWorkspace, createPersonalGroup} from './personal.js';
 import {
   connectionList,
@@ -251,6 +254,14 @@ export function createApi(database, origin, {serverless = false} = {}) {
         return true;
       }
       const user = await authenticate(request);
+      if (route === 'copy-group-event' && request.method === 'POST') {
+        reply(
+          response,
+          200,
+          await addGroupEventToPersonal(database, user.id, await json(request)),
+        );
+        return true;
+      }
       if (route === 'share-event' && request.method === 'POST') {
         const data = await json(request);
         reply(

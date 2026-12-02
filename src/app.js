@@ -1,3 +1,4 @@
+import {copyGroupEvent} from './calendar-copy.js';
 import {
   invitePermission,
   leaveGroup,
@@ -2902,6 +2903,26 @@ function bindEventDetails() {
         if (!event) {
           return toast('This event is no longer available.');
         }
+        const sourceGroup = state.conversations.find(
+          chat =>
+            chat.id === event.scope &&
+            chat.type === 'group' &&
+            chat.members.includes(people[0]),
+        );
+        const personalDestination =
+          isPersonal() && organizations.personalId
+            ? organizations.personalId
+            : organization.id;
+        const personalState = organizations.organizations.find(
+          item => item.id === personalDestination,
+        ).state;
+        const alreadyCopied = personalState.events.some(
+          item =>
+            (item.scope === 'personal' ||
+              item.scope === `personal:${people[0]}`) &&
+            item.calendarSourceEvent === event.id &&
+            item.calendarSourceWorkspace === organization.id,
+        );
         const linkedTask = (state.tasks || []).find(
           task => task.eventId === event.id && task.assignee === people[0],
         );
@@ -2916,13 +2937,67 @@ function bindEventDetails() {
             ${linkedTask ? `<p class="planning-meta">Task: ${linkedTask.status === 'done' ? 'Complete' : 'Open'}</p><button class="secondary" data-task-status="${escapeHtml(linkedTask.id)}">${linkedTask.status === 'done' ? 'Reopen task' : 'Mark complete'}</button>` : ''}
             ${event.meetingId ? meetingActions(event) : ''}
             <div class="event-popup-actions">
-
+              ${sourceGroup ? `<button class="secondary" id="detail-add-personal" ${alreadyCopied ? 'disabled' : ''}>${alreadyCopied ? 'Already in my calendar' : 'Add to my calendar'}</button>` : ''}
               ${canEditEvent(state, event, people[0]) ? '<button class="secondary" id="detail-edit">Edit event</button>' : ''}
               <button class="secondary" id="detail-share">Share event <svg class="ui-icon" data-icon="arrow-up-right" aria-hidden="true" focusable="false"><use href="/src/icons.svg#arrow-up-right"></use></svg></button>
-              ${canDeleteEvent(state, event.id, people[0]) ? '<button class="primary danger" id="detail-delete">Delete event</button>' : ''}
+              ${canDeleteEvent(state, event.id, people[0]) ? `<button class="primary danger" id="detail-delete">${event.calendarSourceEvent ? 'Remove from my calendar' : 'Delete event'}</button>` : ''}
             </div>
           </section>`,
         );
+        if (query('#detail-add-personal')) {
+          query('#detail-add-personal').onclick = async () => {
+            const button = query('#detail-add-personal');
+            const sourceWorkspace = organization.id;
+            const actor = people[0];
+            const sourceState = state;
+            const modal = query('#dialog');
+            const controls = [...modal.querySelectorAll('button')].map(
+              control => [control, control.disabled],
+            );
+            const preventClose = event => event.preventDefault();
+            controls.forEach(([control]) => {
+              control.disabled = true;
+            });
+            modal.addEventListener('cancel', preventClose);
+            const previousEvents = [...personalState.events];
+            try {
+              if (window.commonroomServer) {
+                const data = await window.commonroomServer.copyGroupEvent({
+                  source: sourceWorkspace,
+                  destination: personalDestination,
+                  eventId: event.id,
+                });
+                window.commonroomServer.onRefresh(data, true);
+              } else {
+                const copy = copyGroupEvent(
+                  sourceState,
+                  personalState,
+                  event.id,
+                  actor,
+                  sourceWorkspace,
+                );
+                copy.scope = 'personal';
+                await saveOrganizations(localStorage, organizations);
+              }
+              query('#dialog').close();
+              render();
+              toast(
+                'Added to My calendar. Removing the copy will not delete the group event.',
+              );
+            } catch (error) {
+              if (!window.commonroomServer) {
+                personalState.events = previousEvents;
+              }
+              button.disabled = false;
+              toast(error.message || 'Could not add the event. Try again.');
+            } finally {
+              controls.forEach(([control, disabled]) => {
+                control.disabled = disabled;
+              });
+              modal.removeEventListener('cancel', preventClose);
+            }
+          };
+        }
         if (query('#detail-edit')) {
           query('#detail-edit').onclick = () => addEvent(false, event.id);
         }
@@ -3421,10 +3496,13 @@ function deleteEventDialog(eventId) {
     );
   }
   dialog(
-    'Delete calendar event?',
+    event.calendarSourceEvent
+      ? 'Remove from my calendar?'
+      : 'Delete calendar event?',
     `
     <p class="event-notes">Delete <strong>${escapeHtml(event.title)}</strong>
       from ${event.scope === 'personal' || event.scope === `personal:${actor}` ? 'your personal' : 'this group’s'} calendar? This cannot be undone.</p>
+    ${event.calendarSourceEvent ? '<p class="muted">Only your personal copy is removed. The group calendar event stays unchanged, and you can add it again later.</p>' : ''}
     <p class="muted">Shared references will show that the event is unavailable.
       Independent copies on other calendars will stay.</p>
     ${event.meetingId ? '<p class="muted">This removes the calendar entry. This does not close a meeting hosted on an external service.</p>' : ''}

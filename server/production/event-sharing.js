@@ -1,3 +1,4 @@
+import {copyGroupEvent} from '../../src/calendar-copy.js';
 import {meetingRoom} from '../../src/meetings.js';
 import {randomUUID} from 'node:crypto';
 import {transaction} from './database.js';
@@ -89,5 +90,39 @@ export async function shareAcrossWorkspaces(database, actor, data) {
       target.state,
     ]);
     return {organization: destination, conversation};
+  });
+}
+
+export async function addGroupEventToPersonal(database, actor, data) {
+  const {source, destination, eventId} = data;
+  if (![source, destination, eventId].every(uuid)) {
+    fail(400, 'Choose a group event and personal calendar.');
+  }
+  return transaction(database, async client => {
+    const rows = await client.query(
+      'SELECT o.* FROM organizations o JOIN memberships m ON m.organization=o.id WHERE o.id=ANY($1::uuid[]) AND m.account=$2 ORDER BY o.id FOR UPDATE OF o',
+      [[source, destination], actor],
+    );
+    const origin = rows.rows.find(item => item.id === source);
+    const target = rows.rows.find(item => item.id === destination);
+    if (
+      !origin ||
+      !target ||
+      (source !== destination && target.state.personalOwner !== actor)
+    ) {
+      fail(403, 'Personal calendar access denied.');
+    }
+    const copy = copyGroupEvent(
+      origin.state,
+      target.state,
+      eventId,
+      actor,
+      source,
+    );
+    await client.query('UPDATE organizations SET state=$1 WHERE id=$2', [
+      target.state,
+      destination,
+    ]);
+    return {eventId: copy.id};
   });
 }

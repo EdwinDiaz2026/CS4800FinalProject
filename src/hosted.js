@@ -319,6 +319,22 @@ try {
     connectionDialog,
     openConversation: Boolean(requestedOrg),
     flush: () => queue,
+    async copyGroupEvent(command) {
+      await queue;
+      pending++;
+      try {
+        await request('copy-group-event', {
+          method: 'POST',
+          body: JSON.stringify(command),
+        });
+        const data = await request('bootstrap');
+        snapshot = structuredClone(data);
+        window.commonroomServer.data = data;
+        return data;
+      } finally {
+        pending--;
+      }
+    },
     async removeConnection(account) {
       await queue;
       pending++;

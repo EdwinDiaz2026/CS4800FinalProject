@@ -234,3 +234,17 @@ your personal events; group calendar deletion remains limited to moderators.
 The dialog waits for the save before confirming deletion and restores the entry
 if saving fails. Deleting an event does not end an active call or remove linked
 tasks. No database migration is required.
+
+## Adding group events to My calendar
+
+Group members can open a group calendar event and select **Add to my calendar**.
+This creates an independent personal copy, preserving the date, time, all-day
+setting, notes, color, and meeting link. Repeated clicks reuse the existing copy.
+Organization group events copy into that workspace's **My calendar**; personal
+group events copy into **Personal → My calendar**.
+
+Open the personal copy and choose **Remove from my calendar**, then confirm.
+The group event stays unchanged, and the event can be added again afterward.
+Edits to either entry do not automatically update the other. Group membership
+and destination ownership are enforced on the hosted server. No database
+migration is needed; deploy the browser and API together.
