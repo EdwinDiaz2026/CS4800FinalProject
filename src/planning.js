@@ -319,7 +319,14 @@ function groupTodayEvents(candidates) {
     return current;
   };
   const identity = (event, workspace, id) =>
-    JSON.stringify(['event', workspace, id, event.date, event.time]);
+    JSON.stringify([
+      'event',
+      workspace,
+      id,
+      event.date,
+      event.time,
+      Boolean(event.allDay),
+    ]);
   const legacy = new Map();
   for (const event of candidates) {
     const key = identity(event, event.workspace, event.id);
@@ -336,6 +343,7 @@ function groupTodayEvents(candidates) {
         event.title?.trim(),
         event.date,
         event.time,
+        Boolean(event.allDay),
         event.owner || key,
         event.notes || '',
         event.timeZone || '',

@@ -175,3 +175,47 @@ test('demo and hosted edits produce matching task and event fields', async () =>
   const saved = await commit(hosted, {date: edited.date, isTask: true});
   assert.deepEqual(visibleState(saved, actor), demo);
 });
+
+test('all-day events persist through hosted creation and edits without changing their date', async () => {
+  const state = fixture('personal');
+  const event = state.events[0];
+  const edited = updateCalendarEvent(
+    state,
+    event.id,
+    {...event, allDay: true},
+    actor,
+  );
+  assert.equal(edited.events[0].allDay, true);
+  assert.equal(edited.events[0].time, '00:00');
+  assert.equal(edited.events[0].date, event.date);
+  const timed = updateCalendarEvent(
+    edited,
+    event.id,
+    {...edited.events[0], allDay: false, time: '15:30'},
+    actor,
+  );
+  assert.equal(timed.events[0].allDay, undefined);
+  assert.equal(timed.events[0].time, '15:30');
+  const base = {...state, events: []};
+  const before = visibleState(base, actor);
+  const after = structuredClone(before);
+  after.events.push({...event, allDay: true});
+  const saved = await applyChanges(base, before, after, actor, [
+    actor,
+    mod,
+    other,
+  ]);
+  assert.equal(saved.events[0].allDay, true);
+  assert.equal(saved.events[0].time, '00:00');
+  await assert.rejects(() => commit(saved, {allDay: 'yes'}), /all-day/);
+  assert.throws(
+    () =>
+      updateCalendarEvent(
+        state,
+        event.id,
+        {...event, allDay: true, meetingId: randomUUID()},
+        actor,
+      ),
+    /specific time/,
+  );
+});

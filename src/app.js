@@ -10,7 +10,11 @@ import {
 } from './meeting-links.js';
 import {installMobileViewport} from './mobile.js';
 import {applyPlanningCommand, addEventTask} from './planning.js';
-import {canEditEvent, updateCalendarEvent} from './event-editing.js';
+import {
+  canEditEvent,
+  updateCalendarEvent,
+  validateAllDayEvent,
+} from './event-editing.js';
 import {renderTasks, renderPolls, renderToday} from './planning-view.js';
 import {trackChatScroll} from './chat-scroll.js';
 import {
@@ -618,7 +622,7 @@ function renderDayEvents(list, key) {
         `<button class="calendar-event" style="${eventColorStyle(event)}`,
         `" title="${escapeHtml(event.title)} · `,
         `${eventColor(event.color).name}" data-detail="${event.id}"><b>`,
-        `${event.time}</b> ${escapeHtml(event.title)}<small>`,
+        `${event.allDay ? 'All day' : event.time}</b> ${escapeHtml(event.title)}<small>`,
         `${escapeHtml(displayName(event.owner))}</small></button>`,
       ].join(''),
     )
@@ -1337,7 +1341,7 @@ function eventCard(event, compact = false) {
     '</span></div><div class="event-detail"><button ',
     `class="event-title" data-detail="${event.id}">`,
     `${escapeHtml(event.title)}</button><span>${dateLabel(event.date)}`,
-    ` · ${event.time}</span><span class="owner">`,
+    ` · ${event.allDay ? 'All day' : event.time}</span><span class="owner">`,
     `${escapeHtml(displayName(event.owner))}`,
     `</span></div><button class="icon-button" data-share="${event.id}`,
     '" title="Share event" aria-label="Share ',
@@ -1416,7 +1420,7 @@ function mobileAgenda(list) {
             .filter(event => event.date === date)
             .map(
               event =>
-                `<li><button data-detail="${escapeHtml(event.id)}"><time datetime="${escapeHtml(date + 'T' + event.time)}">${escapeHtml(event.time)}</time><span><strong>${escapeHtml(event.title)}</strong><small>${escapeHtml(displayName(event.owner))}</small></span><span aria-hidden="true">›</span></button></li>`,
+                `<li><button data-detail="${escapeHtml(event.id)}"><time datetime="${escapeHtml(event.allDay ? date : date + 'T' + event.time)}">${event.allDay ? 'All day' : escapeHtml(event.time)}</time><span><strong>${escapeHtml(event.title)}</strong><small>${escapeHtml(displayName(event.owner))}</small></span><span aria-hidden="true">›</span></button></li>`,
             )
             .join('')}</ul></section>`,
       )
@@ -1928,7 +1932,7 @@ function addEvent(scheduleMeeting = false, eventId) {
       'planning"></label><div class="form-row"><label>Date<input ',
       `type="date" name="date" required value="${localDate(new Date())}`,
       '"></label><label>Time<input type="time" name="time" ',
-      'value="10:00" required></label></div><label>Responsible ',
+      'value="10:00" required></label></div><label class="check"><input type="checkbox" name="allDay">All Day Event</label><p class="muted" id="all-day-help" hidden>Virtual meetings need a specific time.</p><label>Responsible ',
       'person<select name="owner">',
       `${ownerChoices.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(displayName(name))}</option>`).join('')}`,
       `</select></label>${colorPicker()}${meetingFields(scope, scheduleMeeting, existing)}`,
@@ -1974,7 +1978,25 @@ function addEvent(scheduleMeeting = false, eventId) {
       meeting.disabled = true;
     }
   }
+  const eventForm = query('#event-form');
+  const allDay = eventForm.elements.namedItem('allDay');
+  allDay.checked = existing?.allDay === true;
+  const updateEventTime = () => {
+    const time = eventForm.elements.namedItem('time');
+    const meeting = eventForm.elements.namedItem('isMeeting');
+    allDay.disabled = Boolean(meeting?.checked || existing?.meetingId);
+    time.disabled = allDay.checked;
+    time.required = !allDay.checked;
+    if (meeting && !existing?.meetingId) {
+      meeting.disabled = allDay.checked;
+    }
+    query('#all-day-help').hidden = !allDay.checked && !allDay.disabled;
+  };
+  updateEventTime();
   query('#event-form').addEventListener('change', event => {
+    if (['allDay', 'isMeeting'].includes(event.target.name)) {
+      updateEventTime();
+    }
     if (event.target.name === 'meetingService') {
       query('[data-meeting-link-field]').hidden =
         event.target.value !== 'external';
@@ -2009,7 +2031,8 @@ function addEvent(scheduleMeeting = false, eventId) {
     const newEvent = {
       ...(existing || {}),
       date: file.date,
-      time: file.time,
+      time: file.allDay ? '00:00' : file.time,
+      allDay: Boolean(file.allDay),
       owner: file.owner,
       notes: file.notes,
       isTask: Boolean(file.isTask),
@@ -2048,6 +2071,7 @@ function addEvent(scheduleMeeting = false, eventId) {
     modal.addEventListener('cancel', preventClose);
     query('#event-save-error').textContent = '';
     try {
+      validateAllDayEvent(newEvent);
       const next = existing
         ? updateCalendarEvent(targetState, existing.id, newEvent, people[0], {
           hosted: Boolean(window.commonroomServer),

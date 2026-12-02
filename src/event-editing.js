@@ -8,6 +8,7 @@ export const eventEditFields = [
   'title',
   'date',
   'time',
+  'allDay',
   'owner',
   'notes',
   'color',
@@ -33,6 +34,18 @@ export function canEditEvent(state, event, actor) {
   return Boolean(
     permitted && (!event.meetingId || canManageMeeting(state, event, actor)),
   );
+}
+
+export function validateAllDayEvent(event) {
+  if (event.allDay !== undefined && typeof event.allDay !== 'boolean') {
+    fail(400, 'Invalid all-day event option.');
+  }
+  if (event.allDay && (event.meetingId || event.meetingLink)) {
+    fail(
+      400,
+      'Virtual meetings need a specific time. Turn off All Day Event to schedule a call.',
+    );
+  }
 }
 
 export function validMeetingTime(event) {
@@ -68,6 +81,7 @@ export function updateCalendarEvent(
   actor,
   {hosted = false} = {},
 ) {
+  validateAllDayEvent(replacement);
   const existing = state.events.find(event => event.id === id);
   if (!canEditEvent(state, existing, actor)) {
     fail(
@@ -118,7 +132,12 @@ export function updateCalendarEvent(
     fail(400, 'Choose a valid date, time, and responsible person.');
   }
   event.date = replacement.date;
-  event.time = replacement.time;
+  event.time = replacement.allDay ? '00:00' : replacement.time;
+  if (replacement.allDay) {
+    event.allDay = true;
+  } else {
+    delete event.allDay;
+  }
   event.owner = replacement.owner;
   if (
     replacement.isTask !== undefined &&

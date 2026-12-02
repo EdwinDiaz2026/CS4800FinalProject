@@ -56,6 +56,7 @@ export async function shareAcrossWorkspaces(database, actor, data) {
       notes: event.notes,
       date: event.date,
       time: event.time,
+      ...(event.allDay ? {allDay: true} : {}),
       owner: event.owner,
       color: event.color,
     };

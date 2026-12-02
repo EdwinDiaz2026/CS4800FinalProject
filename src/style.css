@@ -620,3 +620,8 @@ dialog:has(.app-guide){max-width:780px}
   .app-guide:not([data-paused=false]) .guide-frame{animation:none;opacity:0;transform:none}
   .app-guide:not([data-paused=false]) .guide-frame:last-child{opacity:1}
 }
+
+/* Larger native checkboxes with enough room for their labels. */
+input[type="checkbox"]{width:20px;height:20px;padding:0;min-width:20px;min-height:20px;flex-shrink:0;vertical-align:middle;accent-color:var(--ap-accent,var(--green))}
+.check{min-height:32px;line-height:1.5}
+#event-form input:disabled{opacity:.55;cursor:not-allowed}

@@ -131,3 +131,17 @@ test('missing shared events are handled without mutation', () => {
   assert.throws(() => addSharedEvent(state, 'missing'), /no longer available/);
   assert.equal(state.events.length, before);
 });
+
+test('sharing an all-day event preserves its date and all-day setting in calendar copies', () => {
+  const state = initialState();
+  const source = state.events.find(event => event.id === 'e4');
+  source.allDay = true;
+  source.time = '00:00';
+  const message = shareEvent(state, source.id, 'project', {
+    allowCalendarAdd: true,
+  });
+  const copy = addSharedEvent(state, message.id);
+  assert.equal(copy.allDay, true);
+  assert.equal(copy.date, source.date);
+  assert.equal(copy.time, '00:00');
+});

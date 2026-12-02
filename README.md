@@ -213,3 +213,13 @@ database. The idempotent migration adds `connections.active`, preserving all
 existing connections. Docker startup also runs migrations. Deploy the API and
 browser changes together. The local demo's organization colleagues are not
 personal account connections and do not expose this action.
+
+## All-day events
+
+Create or edit a calendar event and select **All Day Event** below the time
+field. This disables time entry; calendars, event details, Today, and shared
+cards show **All day**. Sharing and calendar copies preserve the setting.
+Turn it off to choose a specific time again. Virtual meetings require a specific
+start time, so their all-day option is disabled. Checkboxes throughout the
+workspace and meeting window are now 20 pixels for easier selection.
+No database migration is required; deploy the browser and API changes together.

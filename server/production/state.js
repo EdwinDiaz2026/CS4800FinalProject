@@ -8,6 +8,7 @@ import {
   eventEditFields,
   updateCalendarEvent,
   validMeetingTime,
+  validateAllDayEvent,
 } from '../../src/event-editing.js';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -236,13 +237,15 @@ export async function applyChanges(
         ) {
           fail(403, 'Invalid meeting conversation.');
         }
+        validateAllDayEvent(next);
         let event = {
           id,
           scope,
           title: text(next.title, 100, true),
           notes: text(next.notes || '', 2000),
           date: next.date,
-          time: next.time,
+          time: next.allDay ? '00:00' : next.time,
+          ...(next.allDay ? {allDay: true} : {}),
           owner: next.owner,
           color: text(next.color || 'teal', 30),
           ...(next.isTask === true ? {isTask: true} : {}),

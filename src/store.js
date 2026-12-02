@@ -157,6 +157,7 @@ export function addSharedEvent(state, messageId, actor = people[0]) {
     title: source.title,
     date: source.date,
     time: source.time,
+    ...(source.allDay ? {allDay: true} : {}),
     notes: source.notes,
     owner: source.owner,
     color: source.color,

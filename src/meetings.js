@@ -34,6 +34,9 @@ export function meetingsFor(state, conversationId, actor) {
 }
 
 export function meetingTime(event) {
+  if (event.allDay) {
+    return `${new Date(`${event.date}T12:00:00`).toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'})} · All day`;
+  }
   const label = new Date(`${event.date}T${event.time}`).toLocaleString(
     'en-US',
     {
