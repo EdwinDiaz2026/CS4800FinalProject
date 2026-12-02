@@ -1488,7 +1488,7 @@ function render() {
     ' <span>/</span> ',
     `${page === 'today' ? 'Today' : page === 'workspace-settings' ? 'Workspace settings' : page === 'calendar' ? 'My calendar' : page === 'connections' ? directoryLabel() : 'Messages'}`,
     '</div><span class="demo-note">Demo workspace · saved on this ',
-    `browser</span>${window.commonroomServer ? '<small id="sync-status" class="visually-hidden" role="status">Connected</small>' : ''}<button id="app-help" class="app-help icon-button" aria-label="How to use PlanTogether" aria-haspopup="dialog" title="How to use PlanTogether"><svg class="ui-icon" data-icon="help" aria-hidden="true" focusable="false"><use href="/src/icons.svg#help"></use></svg></button></header>${renderMainContent(conversation)}`,
+    `browser</span>${window.commonroomServer ? '<small id="sync-status" class="visually-hidden" role="status">Connected</small>' : ''}<button id="app-help" class="app-help icon-button" aria-label="How to use PlanTogether" aria-haspopup="dialog" title="How to use PlanTogether"><span class="help-prompt">Don’t know where to start? Click here!</span><svg class="ui-icon help-arrow" data-icon="arrow-up" aria-hidden="true" focusable="false"><use href="/src/icons.svg#arrow-up"></use></svg><svg class="ui-icon" data-icon="help" aria-hidden="true" focusable="false"><use href="/src/icons.svg#help"></use></svg></button></header>${renderMainContent(conversation)}`,
     `</main>${mobileNavigation()}`,
   ].join('');
   if (window.commonroomServer) {
@@ -1673,21 +1673,58 @@ function dialog(title, body) {
   query('#dialog').showModal();
 }
 
+function tutorialDemo(description, steps) {
+  return `<div class="guide-demo" role="img" aria-label="${escapeHtml(description)}"><div aria-hidden="true">${steps.map(([caption, content], index) => `<div class="guide-frame"><small>${index + 1} / ${steps.length} · ${caption}</small>${content}</div>`).join('')}</div></div>`;
+}
+
 function openAppHelp() {
   dialog(
     'Your guide to PlanTogether',
     `<div class="app-guide">
-      <p class="muted">Keep conversations and plans together. Here’s where to start.</p>
-      <section><h3>Your workspaces &amp; people</h3><p>Switch between Personal and your organizations at the top left. Add connections in Personal, or find teammates under Colleagues.</p></section>
-      <section><h3>Start a conversation</h3><p>Use + to start a chat or group. Invite people later from Members; they accept invitations in direct messages.</p></section>
-      <section><h3>Plan with your calendar</h3><p>Create, share, and reschedule events in My calendar or a group calendar. Open an event for details and editing options.</p></section>
-      <section><h3>See what’s next</h3><p>Today gathers upcoming events, your tasks, and unanswered polls. Choose “Also add as a task” when creating an event to track it there.</p></section>
-      <section><h3>Coordinate in a group</h3><p>Assign work in Tasks and vote on times in Polls. Find shared files, meetings, and events in their own tabs.</p></section>
-      <section><h3>Make it yours</h3><p>Open your profile to change settings and appearance. On mobile, use Chats for conversations and More for settings.</p></section>
+      <div class="guide-intro"><p class="muted">See how it works with these repeating examples.</p><button type="button" class="secondary" id="guide-motion" aria-pressed="false">Pause animations</button></div>
+      <section><h3>Your workspaces &amp; people</h3>${tutorialDemo('Choose the workspace switcher, select an organization, then open Colleagues to find teammates.', [
+        ['Open the switcher', '<div class="guide-row guide-highlight">Personal <span>⌄</span></div><div class="guide-row">Your workspaces</div>'],
+        ['Choose a workspace', '<div class="guide-row">Personal</div><div class="guide-row guide-highlight">Design team <span>✓</span></div>'],
+        ['Find your people', '<div class="guide-row guide-highlight">Design team / Colleagues</div><div class="guide-row"><span class="guide-avatar">JL</span> Jordan Lee <span class="guide-chip">Message</span></div>'],
+      ])}<p>Switch between Personal and your organizations at the top left. Add connections in Personal, or find teammates under Colleagues.</p></section>
+      <section><h3>Start a conversation</h3>${tutorialDemo('Create a group, invite a teammate from Members, and let them accept the invitation in their direct messages.', [
+        ['Create a group', '<div class="guide-row">GROUPS <span class="guide-chip">+</span></div><div class="guide-row guide-highlight">Study group <span>Create</span></div>'],
+        ['Invite from Members', '<div class="guide-row">Study group / Members</div><div class="guide-row guide-highlight">Jordan Lee <span class="guide-chip">Invite</span></div>'],
+        ['Accept in direct messages', '<div class="guide-bubble">You’re invited to Study group</div><div class="guide-row guide-highlight">Accept invitation <span>✓</span></div>'],
+      ])}<p>Use + to start a chat or group. Invite people later from Members; they accept invitations in direct messages.</p></section>
+      <section><h3>Plan with your calendar</h3>${tutorialDemo('Create Study session at 10 AM, open Edit event and change the time, then save it for 2 PM.', [
+        ['Create an event', '<div class="guide-row">My calendar <span class="guide-chip">+ Event</span></div><div class="guide-row guide-highlight">Study session <span>10:00 AM</span></div>'],
+        ['Edit the time', '<div class="guide-row">Edit event · Study session</div><div class="guide-row guide-highlight">Time <span>2:00 PM</span><span class="guide-chip">Save</span></div>'],
+        ['See the new plan', '<div class="guide-row">My calendar</div><div class="guide-row guide-highlight">Study session <span>2:00 PM ✓</span></div>'],
+      ])}<p>Create, share, and reschedule events in My calendar or a group calendar. Open an event for details and editing options.</p></section>
+      <section><h3>See what’s next</h3>${tutorialDemo('Enable Also add as a task on an event, find it in Today under My open tasks, then mark it complete.', [
+        ['Track an event as a task', '<div class="guide-row">Prepare slides</div><div class="guide-row guide-highlight">✓ Also add as a task</div>'],
+        ['Find it in Today', '<div class="guide-row">Today / My open tasks</div><div class="guide-row guide-highlight">Prepare slides <span>○</span></div>'],
+        ['Mark it complete', '<div class="guide-row">Today / My open tasks</div><div class="guide-row guide-highlight"><s>Prepare slides</s><span>✓ Done</span></div>'],
+      ])}<p>Today gathers upcoming events, your tasks, and unanswered polls. Choose “Also add as a task” when creating an event to track it there.</p></section>
+      <section><h3>Coordinate in a group</h3>${tutorialDemo('Assign a shared task, then open a poll and vote for a time. The poll shows the availability responses.', [
+        ['Assign shared work', '<div class="guide-row">Tasks <span class="guide-chip">+ Task</span></div><div class="guide-row guide-highlight">Book a room <span>Jordan Lee</span></div>'],
+        ['Vote on a time', '<div class="guide-row">Polls / When can we meet?</div><div class="guide-row guide-highlight">Friday · 2:00 PM <span>Yes ✓</span></div>'],
+        ['See everyone’s availability', '<div class="guide-row">Friday · 2:00 PM <span>3 yes</span></div><div class="guide-meter"><span></span></div><div class="guide-row">Your response is saved <span>✓</span></div>'],
+      ])}<p>Assign work in Tasks and vote on times in Polls. Find shared files, meetings, and events in their own tabs.</p></section>
+      <section><h3>Make it yours</h3>${tutorialDemo('Open your profile settings, choose Appearance, then select a palette to change the app’s colors.', [
+        ['Open your profile', '<div class="guide-row"><span class="guide-avatar">AM</span> Alex Morgan</div><div class="guide-row guide-highlight">Profile and account settings</div>'],
+        ['Choose Appearance', '<div class="guide-row">Settings / Appearance</div><div class="guide-swatches"><span></span><span></span><span></span><span></span></div>'],
+        ['Enjoy your palette', '<div class="guide-theme-preview"><div>Ocean <span>✓ Selected</span></div><div class="guide-theme-card">Your day, together.</div></div>'],
+      ])}<p>Open your profile to change settings and appearance. On mobile, use Chats for conversations and More for settings.</p></section>
       <button class="primary" id="dismiss-app-help">Got it</button>
     </div>`,
   );
   query('#dialog').scrollTop = 0;
+  const guide = query('.app-guide');
+  const motionButton = query('#guide-motion');
+  const setPaused = paused => {
+    guide.dataset.paused = String(paused);
+    motionButton.setAttribute('aria-pressed', String(paused));
+    motionButton.textContent = paused ? 'Play animations' : 'Pause animations';
+  };
+  setPaused(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  motionButton.onclick = () => setPaused(guide.dataset.paused !== 'true');
   query('#dismiss-app-help').onclick = () => query('#dialog').close();
 }
 

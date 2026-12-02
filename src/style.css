@@ -578,3 +578,45 @@ dialog:has(.app-guide){width:calc(100% - 32px);max-width:640px}
 .visually-hidden{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap;border:0!important}
 
 @media(max-width:720px){.app-guide{grid-template-columns:1fr}}
+
+/* Small, illustrative UI sequences: no live account data or actions. */
+.app-help{width:auto;gap:8px;padding:6px 8px;border-radius:10px;text-align:left}
+.help-prompt{max-width:205px;font-size:11px;line-height:1.4;font-weight:500}
+.app-help .help-arrow{width:20px;height:20px;transform:rotate(90deg)}
+dialog:has(.app-guide){max-width:780px}
+.app-guide>.guide-intro{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.guide-intro .secondary{flex-shrink:0;margin:0}
+.guide-demo{position:relative;height:150px;margin:10px 0 12px;border:1px solid var(--line);border-radius:12px;background:var(--ap-soft);overflow:hidden;font-size:12px;line-height:1.4}
+.guide-frame{position:absolute;inset:0;padding:14px;display:flex;flex-direction:column;gap:8px;opacity:0;animation:guide-step 12s linear infinite}
+.guide-frame:nth-child(2){animation-delay:-8s}
+.guide-frame:nth-child(3){animation-delay:-4s}
+.guide-frame>small{color:var(--muted);font-size:11px;margin-bottom:2px}
+.guide-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px;padding:6px 8px;border-radius:6px;background:var(--ap-panel);color:var(--ap-text)}
+.guide-highlight{box-shadow:inset 0 0 0 1px var(--ap-accent);color:var(--ap-accent)}
+.guide-chip{padding:3px 7px;border-radius:5px;background:var(--ap-soft);white-space:nowrap}
+.guide-avatar{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--ap-soft);font-size:9px;font-weight:700}
+.guide-bubble{padding:9px;border-radius:8px 8px 8px 0;background:var(--ap-panel);color:var(--ap-text)}
+.guide-meter{height:9px;border-radius:6px;background:var(--ap-panel);overflow:hidden}
+.guide-meter>span{display:block;width:80%;height:100%;background:var(--ap-accent)}
+.guide-swatches{display:flex;gap:12px;padding:8px}
+.guide-swatches span{width:28px;height:28px;border-radius:50%;background:#90bda5;border:2px solid var(--ap-panel)}
+.guide-swatches span:nth-child(2){background:#7cb6ce;outline:2px solid var(--ap-accent)}
+.guide-swatches span:nth-child(3){background:#bc9bce}
+.guide-swatches span:nth-child(4){background:#1b1b1b}
+.guide-theme-preview{padding:10px;border-radius:8px;background:#e9f4f8;color:#24536b}
+.guide-theme-preview>div:first-child{display:flex;justify-content:space-between;gap:8px}
+.guide-theme-card{margin-top:8px;padding:8px;border-radius:6px;background:#cde7f1}
+.app-guide[data-paused=true] .guide-frame{animation-play-state:paused}
+@keyframes guide-step{0%,30%{opacity:1;transform:translateY(0)}33.333%,97%{opacity:0;transform:translateY(5px)}100%{opacity:1;transform:translateY(0)}}
+@media(max-width:1000px){.topbar:has(.app-help) .demo-note{display:none}}
+@media(max-width:720px){
+  .app-help{max-width:58%;gap:5px;padding:4px 0}
+  .help-prompt{font-size:10px;max-width:135px}
+  .app-help .help-arrow{width:16px;height:16px}
+  .mobile-workspace{flex:1}
+  .guide-intro{flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce){
+  .app-guide:not([data-paused=false]) .guide-frame{animation:none;opacity:0;transform:none}
+  .app-guide:not([data-paused=false]) .guide-frame:last-child{opacity:1}
+}
