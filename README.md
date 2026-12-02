@@ -223,3 +223,14 @@ Turn it off to choose a specific time again. Virtual meetings require a specific
 start time, so their all-day option is disabled. Checkboxes throughout the
 workspace and meeting window are now 20 pixels for easier selection.
 No database migration is required; deploy the browser and API changes together.
+
+
+## Deleting personal calendar events
+
+Open an event in **My calendar**, choose **Delete event**, and confirm. This
+also works for all-day events and copies added to your personal calendar.
+Independent copies on other calendars remain intact. Other users cannot delete
+your personal events; group calendar deletion remains limited to moderators.
+The dialog waits for the save before confirming deletion and restores the entry
+if saving fails. Deleting an event does not end an active call or remove linked
+tasks. No database migration is required.

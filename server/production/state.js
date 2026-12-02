@@ -193,8 +193,14 @@ export async function applyChanges(
           continue;
         }
         if (old) {
-          if (next || !moderator(group, actor)) {
-            fail(403, 'Only group moderators can delete events.');
+          if (
+            next ||
+            (existing.scope !== `personal:${actor}` && !moderator(group, actor))
+          ) {
+            fail(
+              403,
+              'Only the personal calendar owner or group moderators can delete events.',
+            );
           }
           if (existing.meetingId) {
             updated.deletedEvents = [

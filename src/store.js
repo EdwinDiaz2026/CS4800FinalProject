@@ -307,10 +307,20 @@ function createDemoMessages() {
   ];
 }
 
-/** Group calendar permissions follow the event's calendar, not its owner. */
+/** Calendar owners and group moderators can delete their entries. */
 export function canDeleteEvent(state, eventId, actor = people[0]) {
   const event = state.events.find(item => item.id === eventId);
-  const group = state.conversations.find(item => item.id === event?.scope);
+  if (!event) {
+    return false;
+  }
+  if (
+    event.scope === `personal:${actor}` ||
+    (event.scope === 'personal' &&
+      (actor === people[0] || event.owner === actor || event.addedBy === actor))
+  ) {
+    return true;
+  }
+  const group = state.conversations.find(item => item.id === event.scope);
   return Boolean(
     group?.type === 'group' &&
     group.members.includes(actor) &&
@@ -321,7 +331,9 @@ export function canDeleteEvent(state, eventId, actor = people[0]) {
 /** Preserve calendar copies and restore the event if saving fails. */
 export function deleteCalendarEvent(state, eventId, actor, save) {
   if (!canDeleteEvent(state, eventId, actor)) {
-    throw new Error('Only this group’s moderators can delete its events.');
+    throw new Error(
+      'Only the personal calendar owner or group moderators can delete this event.',
+    );
   }
   const index = state.events.findIndex(item => item.id === eventId);
   const [event] = state.events.splice(index, 1);

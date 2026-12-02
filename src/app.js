@@ -3416,13 +3416,15 @@ function deleteEventDialog(eventId) {
   const actor = people[0];
   const event = targetState.events.find(item => item.id === eventId);
   if (!event || !canDeleteEvent(targetState, eventId, actor)) {
-    return toast('Only this group’s moderators can delete its events.');
+    return toast(
+      'Only the personal calendar owner or group moderators can delete this event.',
+    );
   }
   dialog(
     'Delete calendar event?',
     `
     <p class="event-notes">Delete <strong>${escapeHtml(event.title)}</strong>
-      from this group’s calendar? This cannot be undone.</p>
+      from ${event.scope === 'personal' || event.scope === `personal:${actor}` ? 'your personal' : 'this group’s'} calendar? This cannot be undone.</p>
     <p class="muted">Shared references will show that the event is unavailable.
       Independent copies on other calendars will stay.</p>
     ${event.meetingId ? '<p class="muted">This removes the calendar entry. This does not close a meeting hosted on an external service.</p>' : ''}
@@ -3433,22 +3435,32 @@ function deleteEventDialog(eventId) {
     </div>`,
   );
   query('#cancel-event-delete').onclick = () => query('#dialog').close();
-  query('#confirm-event-delete').onclick = () => {
+  query('#confirm-event-delete').onclick = async () => {
     const confirm = query('#confirm-event-delete');
+    const modal = query('#dialog');
+    const previousEvents = [...targetState.events];
+    const preventClose = event => event.preventDefault();
     confirm.disabled = true;
+    query('#cancel-event-delete').disabled = true;
+    query('#close-dialog').disabled = true;
+    modal.addEventListener('cancel', preventClose);
     try {
-      deleteCalendarEvent(targetState, eventId, actor, () =>
-        saveOrganizations(localStorage, organizations),
-      );
+      deleteCalendarEvent(targetState, eventId, actor, () => {});
+      await saveOrganizations(localStorage, organizations);
     } catch {
+      targetState.events = previousEvents;
       query('#delete-event-error').textContent =
-        'Could not delete the event. Check your moderator access and browser storage, then try again.';
-      confirm.disabled = false;
+        'Could not delete the event. Check your calendar access and connection, then try again.';
       return;
+    } finally {
+      confirm.disabled = false;
+      query('#cancel-event-delete').disabled = false;
+      query('#close-dialog').disabled = false;
+      modal.removeEventListener('cancel', preventClose);
     }
-    query('#dialog').close();
+    modal.close();
     render();
-    toast('Event deleted from the group calendar');
+    toast('Event deleted from the calendar');
   };
 }
 
