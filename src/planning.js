@@ -172,14 +172,21 @@ export function applyPlanningCommand(state, command, actor) {
   } else if (action === 'create-poll') {
     const title = text(command.title, 100, true);
     const notes = text(command.notes ?? '', 2000);
+    const type = command.type ?? 'availability';
+    if (!['availability', 'general'].includes(type)) {
+      fail(400, 'Choose an availability or normal poll.');
+    }
     if (
       !Array.isArray(command.options) ||
       command.options.length < 2 ||
       command.options.length > 8
     ) {
-      fail(400, 'Propose between two and eight times.');
+      fail(400, 'Provide between two and eight options.');
     }
     const options = command.options.map(option => {
+      if (type === 'general') {
+        return {text: text(option?.text, 200, true)};
+      }
       if (
         !option ||
         !validPlanningDate(option.date) ||
@@ -191,10 +198,15 @@ export function applyPlanningCommand(state, command, actor) {
       return {date: option.date, time: option.time};
     });
     if (
-      new Set(options.map(option => option.date + option.time)).size !==
-      options.length
+      new Set(
+        options.map(option =>
+          type === 'general'
+            ? option.text.toLowerCase()
+            : option.date + option.time,
+        ),
+      ).size !== options.length
     ) {
-      fail(400, 'Each proposed time must be different.');
+      fail(400, 'Each option must be different.');
     }
     next.polls.push({
       id,
@@ -202,6 +214,7 @@ export function applyPlanningCommand(state, command, actor) {
       createdBy: actor,
       title,
       notes,
+      type,
       options,
       votes: {},
       status: 'open',
@@ -212,6 +225,12 @@ export function applyPlanningCommand(state, command, actor) {
     }
     if (action !== 'vote' && !canManagePlan(poll, chat, actor)) {
       fail(403, 'Only the poll creator or a moderator can close this poll.');
+    }
+    if (action === 'finalize-poll' && poll.type === 'general') {
+      fail(
+        400,
+        'Normal polls cannot create calendar events. Close the poll to finish voting.',
+      );
     }
     // Retrying a successful finalization cannot create another event.
     if (
@@ -225,15 +244,28 @@ export function applyPlanningCommand(state, command, actor) {
       fail(409, 'This poll is closed.');
     }
     if (action === 'vote') {
-      if (
-        !Array.isArray(command.responses) ||
-        command.responses.length !== poll.options.length ||
-        command.responses.some(value => !['yes', 'maybe', 'no'].includes(value))
-      ) {
-        fail(400, 'Respond to each proposed time.');
+      if (poll.type === 'general') {
+        if (
+          !Number.isInteger(command.option) ||
+          command.option < 0 ||
+          command.option >= poll.options.length
+        ) {
+          fail(400, 'Choose one poll option.');
+        }
+        poll.votes[actor] = command.option;
+      } else {
+        if (
+          !Array.isArray(command.responses) ||
+          command.responses.length !== poll.options.length ||
+          command.responses.some(
+            value => !['yes', 'maybe', 'no'].includes(value),
+          )
+        ) {
+          fail(400, 'Respond to each proposed time.');
+        }
+        // Only this actor’s ballot changes; concurrent voters are preserved.
+        poll.votes[actor] = [...command.responses];
       }
-      // Only this actor’s ballot changes; concurrent voters are preserved.
-      poll.votes[actor] = [...command.responses];
     } else if (action === 'close-poll') {
       poll.status = 'closed';
     } else {

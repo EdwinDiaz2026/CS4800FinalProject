@@ -247,7 +247,7 @@ export async function applyChanges(
           color: text(next.color || 'teal', 30),
           ...(next.isTask === true ? {isTask: true} : {}),
         };
-        if (next.meetingLink && !next.sourceEventId) {
+        if ((next.meetingId || next.meetingLink) && !next.sourceEventId) {
           const manager = updated.conversations.find(
             item => item.id === (next.meetingConversation || scope),
           );

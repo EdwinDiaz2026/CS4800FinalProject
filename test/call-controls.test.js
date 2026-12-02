@@ -41,6 +41,8 @@ function setup(source) {
   class FakeConnection {}
   const context = vm.createContext({
     prepareMeeting: async () => ({state: 'open'}),
+    setInterval: () => 1,
+    clearInterval() {},
     URL,
     URLSearchParams,
     crypto: webcrypto,

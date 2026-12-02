@@ -68,3 +68,10 @@ test('call URLs isolate organization rooms and safely encode display text', () =
     second.searchParams.get('room'),
   );
 });
+
+
+test('shared snapshots and calendar copies keep the canonical call URL', () => {
+  const event = {meetingId: 'snapshot', callRoom: 'source:meeting', title: 'Shared call'};
+  const url = new URL(meetingUrl('destination', event, ACTOR), 'http://localhost');
+  assert.equal(url.searchParams.get('room'), 'source:meeting');
+});

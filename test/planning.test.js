@@ -446,3 +446,102 @@ test('Today preserves independent identical events within one calendar', () => {
     2,
   );
 });
+
+test('normal polls validate choices, preserve ballots, and close without scheduling', () => {
+  const create = {
+    ...pollCommand(),
+    type: 'general',
+    options: [{text: 'Pizza'}, {text: '<Tacos>'}],
+  };
+  for (const options of [
+    [],
+    [{text: 'One'}],
+    Array(9).fill({text: 'One'}),
+    [{text: 'Pizza'}, {text: ' pizza '}],
+    [{text: ''}, {text: 'Two'}],
+    [{text: 'x'.repeat(201)}, {text: 'Two'}],
+    [null, {text: 'Two'}],
+  ]) {
+    assert.throws(
+      () => applyPlanningCommand(initial(), {...create, options}, 'owner'),
+      status(400),
+    );
+  }
+  assert.throws(
+    () =>
+      applyPlanningCommand(initial(), {...create, type: 'invalid'}, 'owner'),
+    status(400),
+  );
+  let state = applyPlanningCommand(initial(), create, 'member');
+  const vote = {...create, action: 'vote', option: 0};
+  for (const option of [-1, 2, 0.5, '0', null, undefined]) {
+    assert.throws(
+      () => applyPlanningCommand(state, {...vote, option}, 'owner'),
+      status(400),
+    );
+  }
+  assert.throws(
+    () => applyPlanningCommand(state, vote, 'outsider'),
+    status(403),
+  );
+  state = applyPlanningCommand(state, vote, 'member');
+  state = applyPlanningCommand(state, {...vote, option: 1}, 'owner');
+  assert.deepEqual(state.polls[0].votes, {member: 0, owner: 1});
+  const html = renderPolls(state, state.conversations[0], 'member', id => id);
+  assert.match(html, /&lt;Tacos&gt;/);
+  assert.match(html, /1 vote · Your vote/);
+  assert.match(html, /Change vote/);
+  assert.doesNotMatch(html, /data-finalize-poll/);
+  const workspaces = [{id: 'work', name: 'Work', state}];
+  assert.equal(todaySummary(workspaces, 'member').polls.length, 0);
+  assert.match(renderToday(workspaces, 'other'), /2 choices/);
+  state = applyPlanningCommand(state, {...vote, option: 1}, 'member');
+  assert.deepEqual(state.polls[0].votes, {member: 1, owner: 1});
+  assert.throws(
+    () =>
+      applyPlanningCommand(
+        state,
+        {...create, action: 'finalize-poll', option: 1, eventId: randomUUID()},
+        'member',
+      ),
+    status(400),
+  );
+  assert.throws(
+    () =>
+      applyPlanningCommand(state, {...create, action: 'close-poll'}, 'other'),
+    status(403),
+  );
+  state = applyPlanningCommand(
+    state,
+    {...create, action: 'close-poll'},
+    'owner',
+  );
+  assert.equal(state.events.length, 0);
+  assert.equal(state.polls[0].status, 'closed');
+  assert.throws(() => applyPlanningCommand(state, vote, 'member'), status(409));
+  assert.doesNotMatch(
+    renderPolls(state, state.conversations[0], 'member', id => id),
+    /data-vote=/,
+  );
+});
+
+test('legacy polls without a type keep availability voting and scheduling', () => {
+  const create = pollCommand();
+  let state = applyPlanningCommand(initial(), create, 'owner');
+  delete state.polls[0].type;
+  state = applyPlanningCommand(
+    state,
+    {...create, action: 'vote', responses: ['yes', 'maybe']},
+    'member',
+  );
+  assert.match(
+    renderPolls(state, state.conversations[0], 'member', id => id),
+    /Update availability/,
+  );
+  state = applyPlanningCommand(
+    state,
+    {...create, action: 'finalize-poll', option: 0, eventId: randomUUID()},
+    'owner',
+  );
+  assert.equal(state.events.length, 1);
+});

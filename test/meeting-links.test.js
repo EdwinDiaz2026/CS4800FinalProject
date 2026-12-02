@@ -92,27 +92,32 @@ test('past meetings remain active until manually ended, and moderator notes pers
     'Updated title',
   );
 });
-test('only moderators can create linked group meetings; personal owners can create and manage theirs', async () => {
-  const f = fixture();
-  f.state.events = [];
-  const create = async (actor, scope) => {
-    const before = visibleState(f.state, actor);
-    const after = structuredClone(before);
-    after.events.push({...f.event, scope, owner: actor});
-    return applyChanges(
-      f.state,
-      before,
-      after,
-      actor,
-      [f.mod, f.member],
-      () => {},
+for (const builtin of [false, true]) {
+  test(`only moderators can create ${builtin ? 'built-in' : 'linked'} group meetings; personal owners can create and manage theirs`, async () => {
+    const f = fixture();
+    if (builtin) {
+      delete f.event.meetingLink;
+    }
+    f.state.events = [];
+    const create = async (actor, scope) => {
+      const before = visibleState(f.state, actor);
+      const after = structuredClone(before);
+      after.events.push({...f.event, scope, owner: actor});
+      return applyChanges(
+        f.state,
+        before,
+        after,
+        actor,
+        [f.mod, f.member],
+        () => {},
+      );
+    };
+    await assert.rejects(create(f.member, f.event.scope), {status: 403});
+    assert.equal(
+      (await create(f.mod, f.event.scope)).events[0].meetingLink,
+      f.event.meetingLink || '',
     );
-  };
-  await assert.rejects(create(f.member, f.event.scope), {status: 403});
-  assert.equal(
-    (await create(f.mod, f.event.scope)).events[0].meetingLink,
-    f.event.meetingLink,
-  );
-  f.state = await create(f.member, 'personal');
-  await update(f, f.member, {postMeetingNotes: 'Personal notes'});
-});
+    f.state = await create(f.member, 'personal');
+    await update(f, f.member, {postMeetingNotes: 'Personal notes'});
+  });
+}

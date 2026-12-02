@@ -38,3 +38,5 @@ CREATE TABLE IF NOT EXISTS connections (
  organization uuid REFERENCES organizations(id),
  PRIMARY KEY(first_account,second_account), CHECK(first_account < second_account)
 );
+
+ALTER TABLE connections ADD COLUMN IF NOT EXISTS active boolean NOT NULL DEFAULT true;

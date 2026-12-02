@@ -169,6 +169,7 @@ export function addSharedEvent(state, messageId, actor = people[0]) {
       }
       : {}),
     meetingId: source.meetingId,
+    ...(source.callRoom ? {callRoom: source.callRoom} : {}),
     meetingLink: source.meetingLink,
     meetingEndedAt: source.meetingEndedAt,
     postMeetingNotes: source.postMeetingNotes,

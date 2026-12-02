@@ -19,7 +19,7 @@
       <button id="preview-call" class="secondary">Preview devices</button>
       <button id="stop-preview" class="secondary" hidden>Stop preview</button>
       <button id="join-call" class="primary">Join meeting</button>
-      <p class="muted">Local prototype: open the same meeting in another browser tab on this computer to try a call. Use headphones to prevent feedback. Up to 8 participants. Meetings end automatically after 10 minutes without participants.</p>
+      <p class="muted">Up to 8 participants; smaller groups work best on phones. Use headphones to prevent feedback. Some networks may block direct calls. Meetings close after 10 minutes without participants, starting at the scheduled time or when the last person leaves.</p>
     </section>
     <section id="call-grid" class="call-grid" aria-label="Participants">
       <article class="call-tile" id="local-tile"><video id="local-video" autoplay muted playsinline></video><span id="local-label">You · camera off</span></article>
@@ -31,7 +31,7 @@
       <button class="secondary" id="end-meeting" hidden>End meeting for everyone</button>
       <button class="primary" id="leave-call">Leave call</button>
     </footer>
-    <p id="call-error" role="alert"></p>
+    <p id="call-error" role="alert"></p><a class="text-button" href="/app">Back to PlanTogether</a>
   </main>
   <script type="module" src="/src/call.js"></script>
 </body>

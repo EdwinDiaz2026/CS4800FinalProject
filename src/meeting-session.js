@@ -1,4 +1,4 @@
-import {meetingsFor} from './meetings.js';
+import {meetingRoom, meetingsFor} from './meetings.js';
 
 export function registrationData(workspace, event, actor) {
   const groups = workspace.state.conversations.filter(
@@ -13,7 +13,13 @@ export function registrationData(workspace, event, actor) {
       ? Date.parse(event.meetingStartsAt)
       : new Date(`${event.date}T${event.time}`).getTime(),
     type: groups.length ? 'group' : 'dm',
-    moderators: [...new Set(groups.flatMap(chat => chat.moderators || []))],
+    moderators: [
+      ...new Set(
+        groups.flatMap(chat =>
+          (chat.moderators || []).filter(id => chat.members.includes(id)),
+        ),
+      ),
+    ],
     actor,
   };
 }
@@ -22,7 +28,7 @@ export async function registerMeeting(workspace, event, actor) {
   if (globalThis.window?.commonroomServer) {
     await window.commonroomServer.flush();
   }
-  const room = `${workspace.id}:${event.meetingId}`;
+  const room = meetingRoom(workspace.id, event);
   const response = await fetch(
     `/api/calls/register?${new URLSearchParams({room})}`,
     {
@@ -64,6 +70,7 @@ export async function prepareMeeting(room, memberLink) {
       return meeting;
     }
   }
+  window.commonroomIceServers = [{urls: 'stun:stun.l.google.com:19302'}];
   if (memberLink) {
     const saved = JSON.parse(
       localStorage.getItem('commonroom-organizations-v1') || 'null',
@@ -71,7 +78,9 @@ export async function prepareMeeting(room, memberLink) {
     for (const workspace of saved?.organizations || []) {
       const event = workspace.state.events.find(
         item =>
-          `${workspace.id}:${item.meetingId}` === room && !item.sourceEventId,
+          meetingRoom(workspace.id, item) === room &&
+          !item.sourceEventId &&
+          !item.callRoom,
       );
       if (event) {
         return registerMeeting(workspace, event, workspace.people[0]);

@@ -319,6 +319,22 @@ try {
     connectionDialog,
     openConversation: Boolean(requestedOrg),
     flush: () => queue,
+    async removeConnection(account) {
+      await queue;
+      pending++;
+      try {
+        await request('remove-connection', {
+          method: 'POST',
+          body: JSON.stringify({account}),
+        });
+        const data = await request('bootstrap');
+        snapshot = structuredClone(data);
+        window.commonroomServer.data = data;
+        return data;
+      } finally {
+        pending--;
+      }
+    },
     async groupAction(command) {
       await queue;
       pending++;

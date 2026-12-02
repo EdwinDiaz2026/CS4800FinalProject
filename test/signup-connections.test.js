@@ -465,3 +465,108 @@ test('personal events share to DMs and groups without exposing the private calen
     await f.pg.close();
   }
 });
+
+test('removing a connection is mutual, preserves chats and groups, and reconnects without duplicates', async () => {
+  const f = await fixture();
+  try {
+    const {removeConnection} =
+      await import('../server/production/connections.js');
+    const {digest} = await import('../server/production/security.js');
+    const [owner, member, outsider] = [
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+    ];
+    for (const id of [owner, member, outsider]) {
+      await f.pg.query(
+        'INSERT INTO users(id,email,password,profile) VALUES($1,$2,$3,$4)',
+        [id, `${id}@example.com`, 'unused', {displayName: id}],
+      );
+      await f.pg.query(
+        "INSERT INTO sessions VALUES($1,$2,now()+interval '1 day')",
+        [digest(id), id],
+      );
+    }
+    const link = await connectionLink(f.database, owner, 'https://example.com');
+    const connected = await connectAccount(f.database, member, link.code, true);
+    const group = await createPersonalGroup(f.database, owner, {
+      name: 'Shared group',
+      members: [member],
+    });
+    const api = createApi(f.database, 'https://example.com');
+    const before = await api.bootstrap(owner);
+    const request = async (actor, origin = 'https://example.com') => {
+      let status;
+      await api.handle(
+        {
+          url: '/api/live/remove-connection',
+          method: 'POST',
+          headers: {origin, cookie: `__Host-commonroom=${actor}`},
+          socket: {remoteAddress: 'local'},
+          async *[Symbol.asyncIterator]() {
+            yield Buffer.from(JSON.stringify({account: member}));
+          },
+        },
+        {
+          writeHead(code) {
+            status = code;
+          },
+          setHeader() {},
+          end() {},
+        },
+      );
+      return status;
+    };
+    assert.equal(await request('missing'), 401);
+    assert.equal(await request(owner, 'https://untrusted.example'), 403);
+    assert.equal(await request(outsider), 404);
+    assert.equal((await connectionList(f.database, owner)).length, 1);
+    assert.equal(await request(owner), 200);
+    assert.equal(await request(owner), 200);
+    assert.deepEqual(await connectionList(f.database, owner), []);
+    assert.deepEqual(await connectionList(f.database, member), []);
+    const after = await api.bootstrap(owner);
+    assert.equal(
+      after.organizations.find(item => item.id === connected.organization).kind,
+      'personal-chat',
+    );
+    assert.deepEqual(
+      after.organizations.find(item => item.id === connected.organization)
+        .state,
+      before.organizations.find(item => item.id === connected.organization)
+        .state,
+    );
+    assert.ok(after.organizations.some(item => item.id === group.organization));
+    await assert.rejects(
+      () =>
+        createPersonalGroup(f.database, owner, {
+          name: 'New group',
+          members: [member],
+        }),
+      error => error.status === 403,
+    );
+    await assert.rejects(
+      () => removeConnection(f.database, owner, owner),
+      error => error.status === 400,
+    );
+    await assert.rejects(
+      () => removeConnection(f.database, owner, 'bad-id'),
+      error => error.status === 400,
+    );
+    const reconnected = await connectAccount(
+      f.database,
+      member,
+      link.code,
+      true,
+    );
+    assert.equal(reconnected.organization, connected.organization);
+    assert.equal((await connectionList(f.database, owner)).length, 1);
+    assert.equal((await connectionList(f.database, member)).length, 1);
+    await removeConnection(f.database, member, owner);
+    assert.deepEqual(await connectionList(f.database, owner), []);
+    await migrate(f.database);
+    assert.deepEqual(await connectionList(f.database, owner), []);
+  } finally {
+    await f.pg.close();
+  }
+});

@@ -1,8 +1,7 @@
-import {createHmac} from 'node:crypto';
+import {callConfig} from '../call-config.js';
+import {resolveCall} from './call-access.js';
 import {createCallHandler} from '../calls.js';
 import {meetingStorage} from '../meeting-storage.js';
-import {visibleState} from './state.js';
-import {registrationData} from '../../src/meeting-session.js';
 import {fail} from './security.js';
 
 export function createPrivateCalls(database, api, origin) {
@@ -27,51 +26,21 @@ export function createPrivateCalls(database, api, origin) {
         fail(403, 'Request origin rejected.');
       }
       if (url.pathname === '/api/call-config') {
-        if (!process.env.TURN_URLS || !process.env.TURN_SECRET) {
-          fail(
-            503,
-            'Calling needs TURN configuration. Contact the administrator.',
-          );
-        }
-        const username = `${Math.floor(Date.now() / 1000) + 3600}:${user.id}`;
-        const credential = createHmac('sha1', process.env.TURN_SECRET)
-          .update(username)
-          .digest('base64');
         response.setHeader('Content-Type', 'application/json');
-        response.end(
-          JSON.stringify({
-            hosted: true,
-            iceServers: [
-              {urls: process.env.TURN_URLS.split(','), username, credential},
-            ],
-          }),
-        );
+        response.setHeader('Cache-Control', 'no-store');
+        response.end(JSON.stringify({hosted: true, ...callConfig(user.id)}));
         return true;
       }
       const room = url.searchParams.get('room') || '';
-      const [orgId, meetingId] = room.split(':');
-      const found = await database.query(
-        'SELECT o.* FROM organizations o JOIN memberships m ON m.organization=o.id WHERE o.id::text=$1 AND m.account=$2',
-        [orgId, user.id],
-      );
-      const org = found.rows[0];
-      if (!org) {
-        fail(403, 'Meeting access denied.');
+      const {original, metadata} = await resolveCall(database, user.id, room);
+      if (original.meetingEndedAt) {
+        response.writeHead(200, {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-store',
+        });
+        response.end(JSON.stringify({state: 'ended', reason: 'moderator'}));
+        return true;
       }
-      const callState = {
-        ...org.state,
-        events: [...org.state.events, ...(org.state.deletedEvents || [])],
-      };
-      const view = visibleState(callState, user.id);
-      const event = view.events.find(item => item.meetingId === meetingId);
-      if (!event) {
-        fail(403, 'Meeting access denied.');
-      }
-      const original =
-        callState.events.find(
-          item => item.meetingId === meetingId && !item.sourceEventId,
-        ) || event;
-      const metadata = registrationData({state: callState}, original, user.id);
       // Personal meeting access requires ownership or explicit sharing.
       if (
         url.pathname.endsWith('/end') &&

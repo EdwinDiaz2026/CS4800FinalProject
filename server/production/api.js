@@ -7,7 +7,12 @@ import {
 import {applyPlanningCommand} from '../../src/planning.js';
 import {shareAcrossWorkspaces} from './event-sharing.js';
 import {ensurePersonalWorkspace, createPersonalGroup} from './personal.js';
-import {connectionList, connectionLink, connectAccount} from './connections.js';
+import {
+  connectionList,
+  connectionLink,
+  connectAccount,
+  removeConnection,
+} from './connections.js';
 import {randomUUID} from 'node:crypto';
 import {
   token,
@@ -89,6 +94,7 @@ export function createApi(database, origin, {serverless = false} = {}) {
   async function bootstrap(actor) {
     const personalId = await ensurePersonalWorkspace(database, actor);
     const connections = await connectionList(database, actor);
+    const allConnections = await connectionList(database, actor, true);
     const orgs = await database.query(
       'SELECT o.*,m.role FROM organizations o JOIN memberships m ON m.organization=o.id WHERE m.account=$1 ORDER BY o.name',
       [actor],
@@ -111,11 +117,11 @@ export function createApi(database, origin, {serverless = false} = {}) {
           org.id === personalId
             ? 'personal'
             : org.state.personalGroup ||
-                connections.some(item => item.organization === org.id)
+                allConnections.some(item => item.organization === org.id)
               ? 'personal-chat'
               : 'organization',
-        name: connections.find(item => item.organization === org.id)
-          ? `Direct · ${connections.find(item => item.organization === org.id).profile.displayName}`
+        name: allConnections.find(item => item.organization === org.id)
+          ? `Direct · ${allConnections.find(item => item.organization === org.id).profile.displayName}`
           : org.name,
         description:
           org.id === personalId
@@ -260,6 +266,15 @@ export function createApi(database, origin, {serverless = false} = {}) {
           response,
           200,
           await connectionLink(database, user.id, origin, data.rotate === true),
+        );
+        return true;
+      }
+      if (route === 'remove-connection' && request.method === 'POST') {
+        const data = await json(request);
+        reply(
+          response,
+          200,
+          await removeConnection(database, user.id, data.account),
         );
         return true;
       }

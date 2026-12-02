@@ -1,3 +1,4 @@
+import {meetingRoom} from '../../src/meetings.js';
 import {randomUUID} from 'node:crypto';
 import {transaction} from './database.js';
 import {fail, uuid} from './security.js';
@@ -58,9 +59,12 @@ export async function shareAcrossWorkspaces(database, actor, data) {
       owner: event.owner,
       color: event.color,
     };
-    if (event.meetingLink) {
+    if (event.meetingId) {
       snapshot.meetingId = randomUUID();
       snapshot.meetingLink = event.meetingLink;
+      if (!event.meetingLink) {
+        snapshot.callRoom = meetingRoom(source, event);
+      }
       snapshot.meetingStartsAt = event.meetingStartsAt;
       snapshot.timeZone = event.timeZone;
       snapshot.meetingConversation = conversation;

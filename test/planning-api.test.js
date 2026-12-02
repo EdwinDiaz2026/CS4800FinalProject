@@ -133,6 +133,54 @@ test(
         await request(owner, {...finalize, eventId: randomUUID()}),
         200,
       );
+      const general = {
+        action: 'create-poll',
+        id: randomUUID(),
+        conversation: group,
+        type: 'general',
+        title: 'Lunch?',
+        options: [{text: 'Pizza'}, {text: 'Tacos'}],
+      };
+      assert.equal(await request(member, general), 200);
+      assert.equal(
+        await request(colleague, {...general, action: 'vote', option: 0}),
+        403,
+      );
+      assert.equal(
+        await request(owner, {...general, action: 'vote', option: 0}),
+        200,
+      );
+      assert.equal(
+        await request(member, {...general, action: 'vote', option: 1}),
+        200,
+      );
+      assert.equal(
+        await request(owner, {...general, action: 'vote', option: 1}),
+        200,
+      );
+      api = createApi(db, origin, {serverless: true});
+      const savedPoll = (await api.bootstrap(member)).organizations
+        .find(item => item.id === org)
+        .state.polls.find(item => item.id === general.id);
+      assert.equal(savedPoll.type, 'general');
+      assert.deepEqual(savedPoll.votes, {[owner]: 1, [member]: 1});
+      assert.equal(
+        await request(owner, {
+          ...general,
+          action: 'finalize-poll',
+          option: 1,
+          eventId: randomUUID(),
+        }),
+        400,
+      );
+      assert.equal(
+        await request(owner, {...general, action: 'close-poll'}),
+        200,
+      );
+      assert.equal(
+        await request(member, {...general, action: 'vote', option: 0}),
+        409,
+      );
       const task = {
         action: 'create-task',
         id: randomUUID(),

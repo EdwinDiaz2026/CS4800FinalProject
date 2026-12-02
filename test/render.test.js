@@ -297,6 +297,8 @@ test('Personal lists outside connections and their DMs without organization chat
   assert.equal(screens.shareDestinations[0].workspace, 'pair');
   assert.match(screens.hostedConnections, /Outside Friend/);
   assert.match(screens.hostedConnections, /data-view-profile="friend"/);
+  assert.match(screens.hostedConnections, /data-remove-connection="friend"/);
+  assert.match(screens.hostedConnections, /Remove connection with Outside Friend/);
   assert.match(screens.connectionProfile, /Student &amp; worker/);
   assert.match(screens.connectionProfile, /&lt;script&gt;/);
   assert.doesNotMatch(screens.connectionProfile, /<script>/);

@@ -1,4 +1,8 @@
-import {invitePermission, leaveGroup, acceptGroupInvite} from './group-membership.js';
+import {
+  invitePermission,
+  leaveGroup,
+  acceptGroupInvite,
+} from './group-membership.js';
 import {
   normalizeMeetingLink,
   canManageMeeting,
@@ -15,7 +19,7 @@ import {
   profileColors,
   readProfilePhoto,
 } from './profile.js';
-import {meetingsFor, meetingTime} from './meetings.js';
+import {meetingsFor, meetingTime, meetingUrl, meetingRoom} from './meetings.js';
 import {renderPdfPreview, clearPdfPreviews} from './pdf-preview.js';
 import {
   fileKind,
@@ -203,8 +207,11 @@ function renderSharedEventActions(status, message) {
 
 function renderGroupLinks() {
   return (isPersonal() ? personalChats() : state.conversations)
-    .filter(candidateConversation => candidateConversation.type === 'group' &&
-      candidateConversation.members.includes(people[0]))
+    .filter(
+      candidateConversation =>
+        candidateConversation.type === 'group' &&
+        candidateConversation.members.includes(people[0]),
+    )
     .map(candidateConversation =>
       [
         '<button class="conversation ',
@@ -271,6 +278,13 @@ function renderConversationContent(conversation) {
 }
 
 function meetingActions(event) {
+  if (event.meetingId && !event.meetingLink) {
+    const url = meetingUrl(organization.id, event, profile.displayName);
+    return `<div data-meeting-surface><p class="muted" data-builtin-meeting="${escapeHtml(event.id)}" role="status">${event.meetingEndedAt ? 'Ended' : 'PlanTogether call · up to 8 participants'}</p>
+      <a class="primary" data-meeting-join href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" ${event.meetingEndedAt ? 'hidden' : ''}>Join meeting</a>
+      ${canManageMeeting(state, event, people[0]) ? `<button class="secondary" data-manage-meeting="${escapeHtml(event.id)}">Meeting notes</button>` : ''}
+      ${event.postMeetingNotes ? `<h4>Post-meeting notes</h4><p class="event-notes">${escapeHtml(event.postMeetingNotes)}</p>` : ''}</div>`;
+  }
   let link = '';
   try {
     link = normalizeMeetingLink(event.meetingLink);
@@ -290,7 +304,7 @@ function meetingsPage(conversation) {
   return `<section class="meetings-page"><div class="calendar-toolbar">
     <div><h2>Meetings</h2><p>Meeting links and updates from your calendar.</p></div>
     ${canSchedule ? '<button class="primary" id="schedule-meeting">+ Schedule meeting</button>' : ''}
-    </div><p class="muted">Group meetings remain in progress after their scheduled start until a moderator marks them ended. Ending here does not close the external call.</p>
+    </div><p class="muted">Join a PlanTogether audio/video call or open an external meeting link. Built-in calls support up to 8 participants; smaller groups work best on phones.</p>
     <div class="meeting-list">${
       meetings.length
         ? meetings
@@ -309,12 +323,17 @@ function meetingsPage(conversation) {
 
 function meetingFields(scope, scheduleMeeting, editing) {
   const group = state.conversations.find(item => item.id === scope);
-  if (group?.type === 'group' && !group.moderators?.includes(people[0]) &&
-    !(editing && canManageMeeting(state, editing, people[0]))) {
+  if (
+    group?.type === 'group' &&
+    !group.moderators?.includes(people[0]) &&
+    !(editing && canManageMeeting(state, editing, people[0]))
+  ) {
     return '';
   }
   return `<label class="check share-permission"><input type="checkbox" name="isMeeting" ${scheduleMeeting ? 'checked' : ''}>Virtual meeting</label>
-    <label>Meeting link<input type="url" name="meetingLink" placeholder="https://…" maxlength="2000"><span class="muted">Paste a Zoom, Google Meet, Teams, or other HTTPS meeting link.</span></label>
+    <label>Call service<select name="meetingService"><option value="builtin" ${!editing?.meetingLink ? 'selected' : ''}>PlanTogether audio/video call</option><option value="external" ${editing?.meetingLink ? 'selected' : ''}>External meeting link</option></select></label>
+    <label data-meeting-link-field ${!editing?.meetingLink ? 'hidden' : ''}>Meeting link<input type="url" name="meetingLink" placeholder="https://…" maxlength="2000"><span class="muted">Paste a Zoom, Google Meet, Teams, or other HTTPS meeting link.</span></label>
+    <p class="muted">PlanTogether calls open in your browser. Some networks may prevent a direct connection.</p>
     ${
       scope === 'personal'
         ? `<label>Meeting conversation<select name="meetingConversation"><option value="">Choose later by sharing the event</option>${state.conversations
@@ -340,10 +359,10 @@ function manageMeeting(id) {
   }
   dialog(
     'Manage meeting',
-    `<form id="manage-meeting-form"><label>Meeting link<input type="url" name="meetingLink" maxlength="2000" value="${escapeHtml(event.meetingLink || '')}" placeholder="https://…"></label>
+    `<form id="manage-meeting-form">${event.meetingLink ? `<label>Meeting link<input type="url" name="meetingLink" maxlength="2000" value="${escapeHtml(event.meetingLink)}" placeholder="https://…"></label>` : '<p class="muted">PlanTogether call. Group moderators can end the call for everyone from inside the meeting.</p>'}
     <label>Post-meeting notes<textarea name="postMeetingNotes" maxlength="10000" rows="6" placeholder="Decisions, action items, and a summary for anyone who missed the meeting">${escapeHtml(event.postMeetingNotes || '')}</textarea></label>
-    ${event.meetingEndedAt ? '<p class="muted">Meeting ended</p>' : '<label class="check"><input type="checkbox" name="ended">Mark meeting as ended</label>'}
-    <p class="muted">Ending this meeting updates PlanTogether. Your external meeting service controls the actual call.</p>
+    ${event.meetingEndedAt ? '<p class="muted">Meeting ended</p>' : event.meetingLink ? '<label class="check"><input type="checkbox" name="ended">Mark meeting as ended</label>' : ''}
+    ${event.meetingLink ? '<p class="muted">Ending this meeting updates PlanTogether. Your external meeting service controls the actual call.</p>' : ''}
     <p id="meeting-save-error" role="alert"></p><button class="primary">Save meeting</button></form>`,
   );
   query('#manage-meeting-form').onsubmit = async submit => {
@@ -539,7 +558,11 @@ function renderConnectionList() {
         `${groups.map(group => `<button data-conversation="${group.id}" title="Open ${escapeHtml(group.name)}">${groupIcon()} ${escapeHtml(group.name)}</button>`).join('')}`,
         '</div></div><button class="primary" data-contact="',
         `${escapeHtml(name)}" aria-label="Message ${escapeHtml(name)}`,
-        '">Message <svg class="ui-icon" data-icon="arrow-up-right" aria-hidden="true" focusable="false"><use href="/src/icons.svg#arrow-up-right"></use></svg></button></article>',
+        '">Message <svg class="ui-icon" data-icon="arrow-up-right" aria-hidden="true" focusable="false"><use href="/src/icons.svg#arrow-up-right"></use></svg></button>',
+        window.commonroomServer
+          ? `<button class="text-button" data-remove-connection="${escapeHtml(name)}" aria-label="Remove connection with ${escapeHtml(displayName(name))}">Remove</button>`
+          : '',
+        '</article>',
       ].join('');
     })
     .join('');
@@ -1360,7 +1383,7 @@ function renderSettings(section) {
       <h2>Appearance</h2>
       <label for="theme-select">Theme</label>
       <select id="theme-select" aria-describedby="theme-help">${renderThemeOptions()}</select>
-      <p id="theme-help">Choose Sage for soft greens, Forest for deep greens, or explore Ocean, Lavender, Sunset, and black Midnight. System switches between Sage and Forest with your device’s appearance.</p>
+      <p id="theme-help">Choose how you want your workspace to look!</p>
       <p class="muted">Your choice is saved in this browser and applies across your workspaces.</p>
     </section>`;
     bindThemeSelect();
@@ -1682,36 +1705,108 @@ function openAppHelp() {
     'Your guide to PlanTogether',
     `<div class="app-guide">
       <div class="guide-intro"><p class="muted">See how it works with these repeating examples.</p><button type="button" class="secondary" id="guide-motion" aria-pressed="false">Pause animations</button></div>
-      <section><h3>Your workspaces &amp; people</h3>${tutorialDemo('Choose the workspace switcher, select an organization, then open Colleagues to find teammates.', [
-        ['Open the switcher', '<div class="guide-row guide-highlight">Personal <span>⌄</span></div><div class="guide-row">Your workspaces</div>'],
-        ['Choose a workspace', '<div class="guide-row">Personal</div><div class="guide-row guide-highlight">Design team <span>✓</span></div>'],
-        ['Find your people', '<div class="guide-row guide-highlight">Design team / Colleagues</div><div class="guide-row"><span class="guide-avatar">JL</span> Jordan Lee <span class="guide-chip">Message</span></div>'],
-      ])}<p>Switch between Personal and your organizations at the top left. Add connections in Personal, or find teammates under Colleagues.</p></section>
-      <section><h3>Start a conversation</h3>${tutorialDemo('Create a group, invite a teammate from Members, and let them accept the invitation in their direct messages.', [
-        ['Create a group', '<div class="guide-row">GROUPS <span class="guide-chip">+</span></div><div class="guide-row guide-highlight">Study group <span>Create</span></div>'],
-        ['Invite from Members', '<div class="guide-row">Study group / Members</div><div class="guide-row guide-highlight">Jordan Lee <span class="guide-chip">Invite</span></div>'],
-        ['Accept in direct messages', '<div class="guide-bubble">You’re invited to Study group</div><div class="guide-row guide-highlight">Accept invitation <span>✓</span></div>'],
-      ])}<p>Use + to start a chat or group. Invite people later from Members; they accept invitations in direct messages.</p></section>
-      <section><h3>Plan with your calendar</h3>${tutorialDemo('Create Study session at 10 AM, open Edit event and change the time, then save it for 2 PM.', [
-        ['Create an event', '<div class="guide-row">My calendar <span class="guide-chip">+ Event</span></div><div class="guide-row guide-highlight">Study session <span>10:00 AM</span></div>'],
-        ['Edit the time', '<div class="guide-row">Edit event · Study session</div><div class="guide-row guide-highlight">Time <span>2:00 PM</span><span class="guide-chip">Save</span></div>'],
-        ['See the new plan', '<div class="guide-row">My calendar</div><div class="guide-row guide-highlight">Study session <span>2:00 PM ✓</span></div>'],
-      ])}<p>Create, share, and reschedule events in My calendar or a group calendar. Open an event for details and editing options.</p></section>
-      <section><h3>See what’s next</h3>${tutorialDemo('Enable Also add as a task on an event, find it in Today under My open tasks, then mark it complete.', [
-        ['Track an event as a task', '<div class="guide-row">Prepare slides</div><div class="guide-row guide-highlight">✓ Also add as a task</div>'],
-        ['Find it in Today', '<div class="guide-row">Today / My open tasks</div><div class="guide-row guide-highlight">Prepare slides <span>○</span></div>'],
-        ['Mark it complete', '<div class="guide-row">Today / My open tasks</div><div class="guide-row guide-highlight"><s>Prepare slides</s><span>✓ Done</span></div>'],
-      ])}<p>Today gathers upcoming events, your tasks, and unanswered polls. Choose “Also add as a task” when creating an event to track it there.</p></section>
-      <section><h3>Coordinate in a group</h3>${tutorialDemo('Assign a shared task, then open a poll and vote for a time. The poll shows the availability responses.', [
-        ['Assign shared work', '<div class="guide-row">Tasks <span class="guide-chip">+ Task</span></div><div class="guide-row guide-highlight">Book a room <span>Jordan Lee</span></div>'],
-        ['Vote on a time', '<div class="guide-row">Polls / When can we meet?</div><div class="guide-row guide-highlight">Friday · 2:00 PM <span>Yes ✓</span></div>'],
-        ['See everyone’s availability', '<div class="guide-row">Friday · 2:00 PM <span>3 yes</span></div><div class="guide-meter"><span></span></div><div class="guide-row">Your response is saved <span>✓</span></div>'],
-      ])}<p>Assign work in Tasks and vote on times in Polls. Find shared files, meetings, and events in their own tabs.</p></section>
-      <section><h3>Make it yours</h3>${tutorialDemo('Open your profile settings, choose Appearance, then select a palette to change the app’s colors.', [
-        ['Open your profile', '<div class="guide-row"><span class="guide-avatar">AM</span> Alex Morgan</div><div class="guide-row guide-highlight">Profile and account settings</div>'],
-        ['Choose Appearance', '<div class="guide-row">Settings / Appearance</div><div class="guide-swatches"><span></span><span></span><span></span><span></span></div>'],
-        ['Enjoy your palette', '<div class="guide-theme-preview"><div>Ocean <span>✓ Selected</span></div><div class="guide-theme-card">Your day, together.</div></div>'],
-      ])}<p>Open your profile to change settings and appearance. On mobile, use Chats for conversations and More for settings.</p></section>
+      <section><h3>Your workspaces &amp; people</h3>${tutorialDemo(
+        'Choose the workspace switcher, select an organization, then open Colleagues to find teammates.',
+        [
+          [
+            'Open the switcher',
+            '<div class="guide-row guide-highlight">Personal <span>⌄</span></div><div class="guide-row">Your workspaces</div>',
+          ],
+          [
+            'Choose a workspace',
+            '<div class="guide-row">Personal</div><div class="guide-row guide-highlight">Design team <span>✓</span></div>',
+          ],
+          [
+            'Find your people',
+            '<div class="guide-row guide-highlight">Design team / Colleagues</div><div class="guide-row"><span class="guide-avatar">JL</span> Jordan Lee <span class="guide-chip">Message</span></div>',
+          ],
+        ],
+      )}<p>Switch between Personal and your organizations at the top left. Add connections in Personal, or find teammates under Colleagues.</p></section>
+      <section><h3>Start a conversation</h3>${tutorialDemo(
+        'Create a group, invite a teammate from Members, and let them accept the invitation in their direct messages.',
+        [
+          [
+            'Create a group',
+            '<div class="guide-row">GROUPS <span class="guide-chip">+</span></div><div class="guide-row guide-highlight">Study group <span>Create</span></div>',
+          ],
+          [
+            'Invite from Members',
+            '<div class="guide-row">Study group / Members</div><div class="guide-row guide-highlight">Jordan Lee <span class="guide-chip">Invite</span></div>',
+          ],
+          [
+            'Accept in direct messages',
+            '<div class="guide-bubble">You’re invited to Study group</div><div class="guide-row guide-highlight">Accept invitation <span>✓</span></div>',
+          ],
+        ],
+      )}<p>Use + to start a chat or group. Invite people later from Members; they accept invitations in direct messages.</p></section>
+      <section><h3>Plan with your calendar</h3>${tutorialDemo(
+        'Create Study session at 10 AM, open Edit event and change the time, then save it for 2 PM.',
+        [
+          [
+            'Create an event',
+            '<div class="guide-row">My calendar <span class="guide-chip">+ Event</span></div><div class="guide-row guide-highlight">Study session <span>10:00 AM</span></div>',
+          ],
+          [
+            'Edit the time',
+            '<div class="guide-row">Edit event · Study session</div><div class="guide-row guide-highlight">Time <span>2:00 PM</span><span class="guide-chip">Save</span></div>',
+          ],
+          [
+            'See the new plan',
+            '<div class="guide-row">My calendar</div><div class="guide-row guide-highlight">Study session <span>2:00 PM ✓</span></div>',
+          ],
+        ],
+      )}<p>Create, share, and reschedule events in My calendar or a group calendar. Open an event for details and editing options.</p></section>
+      <section><h3>See what’s next</h3>${tutorialDemo(
+        'Enable Also add as a task on an event, find it in Today under My open tasks, then mark it complete.',
+        [
+          [
+            'Track an event as a task',
+            '<div class="guide-row">Prepare slides</div><div class="guide-row guide-highlight">✓ Also add as a task</div>',
+          ],
+          [
+            'Find it in Today',
+            '<div class="guide-row">Today / My open tasks</div><div class="guide-row guide-highlight">Prepare slides <span>○</span></div>',
+          ],
+          [
+            'Mark it complete',
+            '<div class="guide-row">Today / My open tasks</div><div class="guide-row guide-highlight"><s>Prepare slides</s><span>✓ Done</span></div>',
+          ],
+        ],
+      )}<p>Today gathers upcoming events, your tasks, and unanswered polls. Choose “Also add as a task” when creating an event to track it there.</p></section>
+      <section><h3>Coordinate in a group</h3>${tutorialDemo(
+        'Assign a shared task, then open a poll and vote for a time. The poll shows the availability responses.',
+        [
+          [
+            'Assign shared work',
+            '<div class="guide-row">Tasks <span class="guide-chip">+ Task</span></div><div class="guide-row guide-highlight">Book a room <span>Jordan Lee</span></div>',
+          ],
+          [
+            'Vote on a time',
+            '<div class="guide-row">Polls / When can we meet?</div><div class="guide-row guide-highlight">Friday · 2:00 PM <span>Yes ✓</span></div>',
+          ],
+          [
+            'See everyone’s availability',
+            '<div class="guide-row">Friday · 2:00 PM <span>3 yes</span></div><div class="guide-meter"><span></span></div><div class="guide-row">Your response is saved <span>✓</span></div>',
+          ],
+        ],
+      )}<p>Assign work in Tasks and vote on times in Polls. Find shared files, meetings, and events in their own tabs.</p></section>
+      <section><h3>Make it yours</h3>${tutorialDemo(
+        'Open your profile settings, choose Appearance, then select a palette to change the app’s colors.',
+        [
+          [
+            'Open your profile',
+            '<div class="guide-row"><span class="guide-avatar">AM</span> Alex Morgan</div><div class="guide-row guide-highlight">Profile and account settings</div>',
+          ],
+          [
+            'Choose Appearance',
+            '<div class="guide-row">Settings / Appearance</div><div class="guide-swatches"><span></span><span></span><span></span><span></span></div>',
+          ],
+          [
+            'Enjoy your palette',
+            '<div class="guide-theme-preview"><div>Ocean <span>✓ Selected</span></div><div class="guide-theme-card">Your day, together.</div></div>',
+          ],
+        ],
+      )}<p>Open your profile to change settings and appearance. On mobile, use Chats for conversations and More for settings.</p></section>
       <button class="primary" id="dismiss-app-help">Got it</button>
     </div>`,
   );
@@ -1883,6 +1978,10 @@ function addEvent(scheduleMeeting = false, eventId) {
     }
   }
   query('#event-form').addEventListener('change', event => {
+    if (event.target.name === 'meetingService') {
+      query('[data-meeting-link-field]').hidden =
+        event.target.value !== 'external';
+    }
     if (event.target.name === 'color') {
       query('#color-name').textContent = eventColor(event.target.value).name;
     }
@@ -1895,12 +1994,18 @@ function addEvent(scheduleMeeting = false, eventId) {
     }
     let meetingLink;
     try {
-      meetingLink = normalizeMeetingLink(file.meetingLink);
+      meetingLink = normalizeMeetingLink(
+        file.meetingService === 'external' ? file.meetingLink : '',
+      );
     } catch (error) {
       toast(error.message);
       return;
     }
-    if (file.isMeeting && !meetingLink) {
+    if (
+      (file.isMeeting || existing?.meetingId) &&
+      file.meetingService === 'external' &&
+      !meetingLink
+    ) {
       toast('Add a meeting link.');
       return;
     }
@@ -2190,29 +2295,54 @@ function taskForm(id) {
 function pollForm() {
   const pollId = crypto.randomUUID();
   const slot = index =>
-    `<fieldset class="poll-slot"><legend>Option ${index}</legend><div class="form-row"><label>Date<input name="date" type="date" min="1900-01-01" max="9999-12-31" required></label><label>Time<input name="time" type="time" required></label></div></fieldset>`;
+    `<fieldset class="poll-slot"><legend>Option ${index}</legend><label class="general-option" hidden>Choice<input name="choice" maxlength="200" required disabled></label><div class="form-row availability-option"><label>Date<input name="date" type="date" min="1900-01-01" max="9999-12-31" required></label><label>Time<input name="time" type="time" required></label></div></fieldset>`;
   planningForm(
-    'Find a time together',
+    'Create a poll',
     `
-    <label>Poll title<input name="title" required maxlength="100" placeholder="e.g. Project planning"></label>
+    <label>Poll type<select name="type" id="poll-type"><option value="availability">Availability poll — find a time</option><option value="general">Normal poll — vote on a question</option></select></label>
+    <label>Poll title or question<input name="title" required maxlength="100" placeholder="What should the group decide?"></label>
     <label>Notes<textarea name="notes" maxlength="2000" rows="2" placeholder="Include your agreed timezone, if needed."></textarea></label>
-    <p class="muted">Propose 2–8 times using your group calendar’s local time convention.</p>
+    <p class="muted" id="poll-help">Propose 2–8 times using your group calendar’s local time convention.</p>
     <div id="poll-slots">${slot(1)}${slot(2)}</div><div class="planning-actions"><button type="button" class="secondary" id="add-poll-slot">+ Add time</button><button type="button" class="text-button" id="remove-poll-slot" disabled>Remove last time</button></div>`,
     data => ({
       action: 'create-poll',
       id: pollId,
       title: data.get('title'),
       notes: data.get('notes'),
-      options: data
-        .getAll('date')
-        .map((date, index) => ({date, time: data.getAll('time')[index]})),
+      type: data.get('type'),
+      options:
+        data.get('type') === 'general'
+          ? data.getAll('choice').map(text => ({text}))
+          : data
+            .getAll('date')
+            .map((date, index) => ({date, time: data.getAll('time')[index]})),
     }),
   );
   let count = 2;
   const update = () => {
+    const general = query('#poll-type').value === 'general';
+    query('#poll-help').textContent = general
+      ? 'Add 2–8 choices. Each member can vote for one option and change their vote while the poll is open.'
+      : 'Propose 2–8 times using your group calendar’s local time convention.';
+    query('#add-poll-slot').textContent = general
+      ? '+ Add choice'
+      : '+ Add time';
+    query('#remove-poll-slot').textContent = general
+      ? 'Remove last choice'
+      : 'Remove last time';
+    document
+      .querySelectorAll('.general-option,.availability-option')
+      .forEach(fields => {
+        const active = fields.classList.contains('general-option') === general;
+        fields.hidden = !active;
+        fields.querySelectorAll('input').forEach(input => {
+          input.disabled = !active;
+        });
+      });
     query('#add-poll-slot').disabled = count === 8;
     query('#remove-poll-slot').disabled = count === 2;
   };
+  query('#poll-type').onchange = update;
   query('#add-poll-slot').onclick = () => {
     if (count < 8) {
       query('#poll-slots').insertAdjacentHTML('beforeend', slot(++count));
@@ -2274,6 +2404,18 @@ function bindPlanning() {
   document.querySelectorAll('[data-vote]').forEach(button => {
     button.onclick = () => {
       const poll = state.polls.find(item => item.id === button.dataset.vote);
+      if (poll.type === 'general') {
+        planningForm(
+          'Your vote',
+          `<h3>${escapeHtml(poll.title)}</h3><p class="muted">Choose one option. Your vote is saved for your account; results are visible to the group.</p><label>Your choice<select name="option" required><option value="">Choose an option</option>${poll.options.map((option, index) => `<option value="${index}" ${poll.votes[people[0]] === index ? 'selected' : ''}>${escapeHtml(option.text)}</option>`).join('')}</select></label>`,
+          data => ({
+            action: 'vote',
+            id: poll.id,
+            option: Number(data.get('option')),
+          }),
+        );
+        return;
+      }
       planningForm(
         'Your availability',
         `<h3>${escapeHtml(poll.title)}</h3><p class="muted">Responses are visible to your group. Times follow the group calendar.</p>${poll.options.map((option, index) => `<label>${escapeHtml(option.date)} · ${escapeHtml(option.time)}<select name="response" required><option value="">Choose availability</option>${['yes', 'maybe', 'no'].map(value => `<option value="${value}" ${poll.votes[people[0]]?.[index] === value ? 'selected' : ''}>${{yes: 'Yes — available', maybe: 'Maybe', no: 'No — unavailable'}[value]}</option>`).join('')}</select></label>`).join('')}`,
@@ -2296,7 +2438,11 @@ function bindPlanning() {
             (button.dataset.closePoll || button.dataset.finalizePoll),
         );
         planningForm(
-          closing ? 'Close without scheduling?' : 'Choose the meeting time',
+          closing
+            ? poll.type === 'general'
+              ? 'Close poll?'
+              : 'Close without scheduling?'
+            : 'Choose the meeting time',
           `<h3>${escapeHtml(poll.title)}</h3>${closing ? '<p>This stops voting without creating an event.</p>' : `<p>Creates one group calendar event and closes voting.</p><label>Selected time<select name="option" required><option value="">Choose a time</option>${poll.options.map((option, index) => `<option value="${index}">${escapeHtml(option.date)} ${escapeHtml(option.time)} · ${Object.values(poll.votes).filter(responses => responses[index] === 'yes').length} yes</option>`).join('')}</select></label>`}`,
           data => ({
             action: closing ? 'close-poll' : 'finalize-poll',
@@ -2525,6 +2671,41 @@ function bindContactMessages() {
 }
 
 function bindConnectionSearch() {
+  document.querySelectorAll('[data-remove-connection]').forEach(button => {
+    button.onclick = () => {
+      const id = button.dataset.removeConnection;
+      dialog(
+        'Remove connection?',
+        `<p>Remove your connection with <strong>${escapeHtml(displayName(id))}</strong>?</p><p>You will disappear from each other’s Connections list. Existing conversations and shared groups remain available. This does not block messaging. You can reconnect using a link or code.</p><p id="remove-connection-error" role="alert"></p><button class="secondary" id="cancel-remove-connection">Cancel</button><button class="primary" id="confirm-remove-connection">Remove connection</button>`,
+      );
+      query('#cancel-remove-connection').onclick = () =>
+        query('#dialog').close();
+      query('#confirm-remove-connection').onclick = async event => {
+        const submit = event.currentTarget;
+        const modal = query('#dialog');
+        const preventClose = event => event.preventDefault();
+        submit.disabled = true;
+        query('#cancel-remove-connection').disabled = true;
+        query('#close-dialog').disabled = true;
+        modal.addEventListener('cancel', preventClose);
+        try {
+          const data = await window.commonroomServer.removeConnection(id);
+          modal.close();
+          window.commonroomServer.onRefresh(data, true);
+          render();
+          toast('Connection removed');
+        } catch (error) {
+          query('#remove-connection-error').textContent =
+            error.message || 'Could not remove this connection. Try again.';
+        } finally {
+          submit.disabled = false;
+          query('#cancel-remove-connection').disabled = false;
+          query('#close-dialog').disabled = false;
+          modal.removeEventListener('cancel', preventClose);
+        }
+      };
+    };
+  });
   if (query('#share-connection')) {
     query('#share-connection').onclick = () => {
       if (isPersonal()) {
@@ -3154,10 +3335,43 @@ function bindMeetingStatus() {
   document.querySelectorAll('[data-manage-meeting]').forEach(button => {
     button.onclick = () => manageMeeting(button.dataset.manageMeeting);
   });
-  meetingStatusTimer = setInterval(refreshMeetingStatus, 30000);
+  refreshMeetingStatus();
+  meetingStatusTimer = setInterval(refreshMeetingStatus, 10000);
 }
 
 function refreshMeetingStatus() {
+  const workspaceId = organization.id;
+  document.querySelectorAll('[data-builtin-meeting]').forEach(async label => {
+    const event = state.events.find(
+      item => item.id === label.dataset.builtinMeeting,
+    );
+    if (!event || event.meetingEndedAt) {
+      return;
+    }
+    try {
+      const response = await fetch(
+        `/api/calls/status?${new URLSearchParams({room: meetingRoom(workspaceId, event)})}`,
+      );
+      if (!label.isConnected) {
+        return;
+      }
+      const meeting = await response.json();
+      const join = label
+        .closest('[data-meeting-surface]')
+        .querySelector('[data-meeting-join]');
+      join.hidden = !response.ok || meeting.state === 'ended';
+      label.textContent = !response.ok
+        ? meeting.message || 'Call unavailable. Please try again.'
+        : meeting.state === 'ended'
+          ? 'Meeting ended'
+          : 'PlanTogether call · up to 8 participants';
+    } catch {
+      if (label.isConnected) {
+        label.textContent =
+          'Could not check call status. Joining will try again.';
+      }
+    }
+  });
   document.querySelectorAll('[data-external-meeting]').forEach(label => {
     const event = state.events.find(
       item => item.id === label.dataset.externalMeeting,

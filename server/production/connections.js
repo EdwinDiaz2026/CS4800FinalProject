@@ -1,13 +1,28 @@
 import {randomUUID, createHash} from 'node:crypto';
 import {transaction} from './database.js';
-import {token, text, fail} from './security.js';
+import {token, text, fail, uuid} from './security.js';
 
-export async function connectionList(database, actor) {
+export async function connectionList(database, actor, includeRemoved = false) {
   const result = await database.query(
-    'SELECT c.organization,u.id,u.profile FROM connections c JOIN users u ON u.id=CASE WHEN c.first_account=$1 THEN c.second_account ELSE c.first_account END WHERE c.first_account=$1 OR c.second_account=$1',
-    [actor],
+    'SELECT c.organization,u.id,u.profile FROM connections c JOIN users u ON u.id=CASE WHEN c.first_account=$1 THEN c.second_account ELSE c.first_account END WHERE (c.first_account=$1 OR c.second_account=$1) AND (c.active OR $2)',
+    [actor, includeRemoved],
   );
   return result.rows;
+}
+
+export async function removeConnection(database, actor, target) {
+  if (!uuid(target) || target === actor) {
+    fail(400, 'Choose a valid connection to remove.');
+  }
+  const pair = [actor, target].sort();
+  const result = await database.query(
+    'UPDATE connections SET active=false WHERE first_account=$1 AND second_account=$2 RETURNING organization',
+    pair,
+  );
+  if (!result.rows.length) {
+    fail(404, 'Connection not found.');
+  }
+  return {removed: target};
 }
 
 export async function connectionLink(database, actor, origin, rotate = false) {
@@ -68,7 +83,7 @@ export async function connectAccount(database, actor, link, byCode = false) {
     }
     const pair = [actor, target].sort();
     await client.query(
-      'INSERT INTO connections(first_account,second_account) VALUES($1,$2) ON CONFLICT DO NOTHING',
+      'INSERT INTO connections(first_account,second_account) VALUES($1,$2) ON CONFLICT(first_account,second_account) DO UPDATE SET active=true',
       pair,
     );
     const existing = await client.query(

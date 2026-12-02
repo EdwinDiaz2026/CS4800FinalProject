@@ -13,6 +13,7 @@ let moderatorToken;
 let ended = false;
 let generation = 0;
 let signalQueue = Promise.resolve();
+let statusTimer;
 query('#call-title').textContent = params.get('title') || 'Meeting';
 query('#call-name').value = params.get('name') || 'Guest';
 const status = message => {
@@ -94,7 +95,7 @@ function createPeer(id, name) {
   if (peers.has(id)) {
     return peers.get(id);
   }
-  // Host candidates support the local demo. Deployment needs STUN/TURN.
+  // STUN enables direct connections; TURN is an optional relay fallback.
   const connection = new RTCPeerConnection({
     iceServers: window.commonroomIceServers || [],
   });
@@ -136,7 +137,7 @@ function createPeer(id, name) {
     if (connection.connectionState === 'failed') {
       reportError(
         new Error(
-          'Media connection failed. Leave and rejoin. This prototype supports calls on this computer; remote networks need TURN support.',
+          'Media connection failed. Leave and rejoin. Your network may block direct calls. Try another Wi-Fi network or mobile data, or ask the organizer for an external meeting link.',
         ),
       );
     }
@@ -199,6 +200,7 @@ function leaveCall() {
   }
   peers.clear();
   stopMedia();
+  clearInterval(statusTimer);
   query('#call-lobby').hidden = false;
   query('#call-controls').hidden = true;
   status('You left the meeting. Your camera and microphone are off.');
@@ -237,6 +239,27 @@ async function joinCall() {
         ? new CallPolling(endpoint('events'))
         : new EventSource(endpoint('events'));
     const activeEvents = events;
+    statusTimer = setInterval(async () => {
+      try {
+        const response = await fetch(endpoint('status'));
+        const meeting = await response.json();
+        if (events !== activeEvents) {
+          return;
+        }
+        if (!response.ok) {
+          leaveCall();
+          reportError(
+            new Error(
+              meeting.message || 'Meeting access is no longer available.',
+            ),
+          );
+        } else if (meeting.state === 'ended') {
+          finishMeeting(meeting.reason);
+        }
+      } catch {
+        // Signaling handles connection loss if this status check fails.
+      }
+    }, 10000);
     signalQueue = Promise.resolve();
     events.onmessage = event => {
       const message = JSON.parse(event.data);
@@ -252,14 +275,15 @@ async function joinCall() {
         })
         .catch(reportError);
     };
-    events.onerror = () => {
+    events.onerror = error => {
       if (ended || events !== activeEvents) {
         return;
       }
       leaveCall();
       reportError(
         new Error(
-          'Call connection lost or room is full (8 participants maximum). Check the local server, then rejoin.',
+          error?.message ||
+            'Call connection lost or room is full (8 participants maximum). Check your connection, then rejoin.',
         ),
       );
     };
@@ -267,7 +291,7 @@ async function joinCall() {
     leaveCall();
     reportError(
       new Error(
-        `Could not join: ${error.message}. You can turn off camera/microphone and join to listen.`,
+        `Could not join: ${error.message}${['NotAllowedError', 'NotFoundError'].includes(error.name) ? ' You can turn off camera/microphone and join to listen.' : ''}`,
       ),
     );
   } finally {

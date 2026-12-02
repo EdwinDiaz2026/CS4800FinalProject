@@ -1,8 +1,7 @@
-import {createHmac} from 'node:crypto';
+import {callConfig} from '../call-config.js';
+import {resolveCall} from './call-access.js';
 import {transaction} from './database.js';
 import {body, fail} from './security.js';
-import {visibleState} from './state.js';
-import {registrationData} from '../../src/meeting-session.js';
 
 const LEASE_MS = 45000;
 const EMPTY_MS = 10 * 60 * 1000;
@@ -35,22 +34,10 @@ export function createPollingCalls(database, api, origin, now = Date.now) {
         if (request.method !== 'GET') {
           fail(405, 'Method not allowed.');
         }
-        if (!process.env.TURN_URLS || !process.env.TURN_SECRET) {
-          fail(
-            503,
-            'Calling needs TURN configuration. Contact the administrator.',
-          );
-        }
-        const username = `${Math.floor(now() / 1000) + 3600}:${user.id}`;
-        const credential = createHmac('sha1', process.env.TURN_SECRET)
-          .update(username)
-          .digest('base64');
         reply(200, {
           hosted: true,
           transport: 'poll',
-          iceServers: [
-            {urls: process.env.TURN_URLS.split(','), username, credential},
-          ],
+          ...callConfig(user.id, process.env, now()),
         });
         return true;
       }
@@ -79,30 +66,7 @@ export function createPollingCalls(database, api, origin, now = Date.now) {
       ) {
         fail(400, 'Invalid meeting or participant identifier.');
       }
-      const [orgId, meetingId] = room.split(':');
-      const found = await database.query(
-        'SELECT o.* FROM organizations o JOIN memberships m ON m.organization=o.id WHERE o.id::text=$1 AND m.account=$2',
-        [orgId, user.id],
-      );
-      const org = found.rows[0];
-      if (!org) {
-        fail(403, 'Meeting access denied.');
-      }
-      const state = {
-        ...org.state,
-        events: [...org.state.events, ...(org.state.deletedEvents || [])],
-      };
-      const event = visibleState(state, user.id).events.find(
-        item => item.meetingId === meetingId,
-      );
-      if (!event) {
-        fail(403, 'Meeting access denied.');
-      }
-      const original =
-        state.events.find(
-          item => item.meetingId === meetingId && !item.sourceEventId,
-        ) || event;
-      const metadata = registrationData({state}, original, user.id);
+      const {original, metadata} = await resolveCall(database, user.id, room);
       const moderator =
         metadata.type === 'group' && metadata.moderators.includes(user.id);
       let signal;
@@ -130,6 +94,10 @@ export function createPollingCalls(database, api, origin, now = Date.now) {
           [room],
         );
         const record = loaded.rows[0].record;
+        if (original.meetingEndedAt && !record.endedReason) {
+          record.endedReason = 'moderator';
+          record.endedAt = Date.parse(original.meetingEndedAt);
+        }
         const enqueue = (peer, message) => {
           if (peer.inbox.length >= 256) {
             fail(429, 'Participant is not receiving signals. Rejoin the call.');

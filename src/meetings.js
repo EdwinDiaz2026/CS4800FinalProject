@@ -48,9 +48,13 @@ export function meetingTime(event) {
   return event.timeZone ? `${label} (${event.timeZone})` : label;
 }
 
+export function meetingRoom(organizationId, event) {
+  return event.callRoom || `${organizationId}:${event.meetingId}`;
+}
+
 export function meetingUrl(organizationId, event, name) {
   const params = new URLSearchParams({
-    room: `${organizationId}:${event.meetingId}`,
+    room: meetingRoom(organizationId, event),
     title: event.title,
     name,
     member: '1',

@@ -86,11 +86,15 @@ The first-party JavaScript follows the project adaptation of the Google JavaScri
 
 ## Virtual meetings
 
-Meetings use external HTTPS links, such as Zoom, Google Meet, or Teams. Group moderators can schedule a calendar meeting with a link; individuals can create a personal calendar meeting and share it into a DM or group. The event details and Meetings tab both show the link. Existing built-in meetings show a missing-link message until an authorized moderator or personal owner adds a link through **Manage meeting**.
+Choose **PlanTogether audio/video call** (the default) or **External meeting link** when creating a virtual meeting. Group moderators can schedule meetings on group calendars; personal calendar owners can schedule and share their own. **Join meeting** opens the built-in lobby for device preview, camera/microphone choices, and listen-only joining. Participants can mute, disable video, leave, or copy a link. Hosted links require sign-in and access to the meeting; sharing a URL alone does not grant access. Group moderators can end the built-in call for everyone. Meeting notes are available through **Meeting notes**.
 
-A meeting becomes **Meeting in progress** at its calendar start and stays that way until manually ended. Group moderators use **Manage meeting** to mark it ended and save or revise post-meeting notes. Members can read these notes in the Meetings tab and event details. Ended meetings no longer offer Join meeting. This status tracks the plan in PlanTogether; it does not end the actual call on the external service. External meeting links do not require TURN configuration or browser camera/microphone permissions in PlanTogether.
+Built-in calls use WebRTC mesh connections, with an eight-participant limit. Start with 2–4 participants for video, especially on phones; the limit is not a performance guarantee. Signaling uses PostgreSQL-backed polling on Vercel and server-sent events on the persistent Node server. Both paths authenticate access, including server-created event shares across workspaces. Shared copies join the original call room without exposing the source workspace. Removing access prevents subsequent call requests; clients detect this and leave.
 
-Sharing across workspaces sends only a snapshot of the chosen event, including its meeting link, status, and notes. Updates to independent snapshots and calendar copies do not synchronize automatically. Existing calendar-copy permissions still apply. Group links and notes are editable only by moderators; private personal meetings are editable only by their owners, enforced by the server.
+**No TURN server is required.** `STUN_URLS` defaults to `stun:stun.l.google.com:19302`; supply comma-separated STUN URLs to override it, or an empty value for local-network-only discovery. The default is the public STUN endpoint used in the [WebRTC getting-started documentation](https://webrtc.org/getting-started/peer-connections). STUN discovers network addresses and does not relay media. Some networks cannot connect directly; users may need to switch networks or use an external meeting link. Optional `TURN_URLS` and `TURN_SECRET` enable a relay with temporary credentials. Keep that secret in backend environment settings. Browser camera/microphone access requires HTTPS (or localhost).
+
+Built-in meetings close after ten minutes with no participants, measured from the scheduled start until first joined, or from the last participant leaving afterward. Ended rooms cannot be rejoined. The Meetings tab checks room status, and the call screen stops devices when a meeting ends or the user leaves. External meetings remain in progress after their scheduled start until manually marked ended in **Manage meeting**; this does not close the external call.
+
+Calendar copies keep independent schedules and notes. A shared built-in meeting retains the original room and its lifecycle even if a copy's calendar time changes. Cross-workspace external meeting shares retain their link. Test on separate devices and networks before relying on direct calls for a live meeting, particularly iPhone Safari on cellular versus desktop Wi-Fi.
 
 ## Deleting group calendar events
 
@@ -177,3 +181,34 @@ in chat; use Send to send. Desktop keyboard shortcuts remain available.
 Validation includes narrow browser viewports and automated viewport/agenda tests;
 physical iOS and Android keyboard behavior should also be checked during release
 acceptance testing.
+
+## Normal polls
+
+In a group's **Polls** tab, choose **Create poll**, then select **Availability
+poll** or **Normal poll**. Availability polls keep their date/time options,
+Yes/Maybe/No responses, and optional calendar scheduling. Normal polls accept a
+question and 2–8 distinct text choices (up to 200 characters each). Each group
+member can select one choice and change their vote while voting is open.
+Results show totals and your own selection; votes are stored per account and
+are not anonymous. The creator or a group moderator can close voting, keeping
+results visible without creating a calendar event.
+
+Both kinds appear in Today when you have not responded. Existing polls without
+a type remain availability polls. Normal polls use the existing demo storage
+and authenticated hosted planning API; no database migration or new service is
+needed. Deploy the browser and API changes together.
+
+## Removing connections
+
+Hosted users can open **Personal → Connections → Remove**, then confirm.
+Removal is mutual: both people lose the connection listing and can no longer
+invite each other to new personal groups through that connection. Existing
+conversations, messages, and shared groups remain available; this is not a
+messaging block. Either person can reconnect with a current connection link or
+code, reusing the existing direct conversation.
+
+Run `npm run db:migrate` before deploying this change to an existing hosted
+database. The idempotent migration adds `connections.active`, preserving all
+existing connections. Docker startup also runs migrations. Deploy the API and
+browser changes together. The local demo's organization colleagues are not
+personal account connections and do not expose this action.
